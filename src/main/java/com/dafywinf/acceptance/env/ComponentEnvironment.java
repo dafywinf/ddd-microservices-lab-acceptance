@@ -183,7 +183,7 @@ public final class ComponentEnvironment implements BeforeEachCallback, Parameter
         private void startDrivers() {
             orderPlacement = new KafkaOrderPlacement(kafkaBootstrapServers(), ORDERS_TOPIC);
             inventoryEvents = new KafkaInventoryEvents(kafkaBootstrapServers(), INVENTORY_TOPIC);
-            drivers = new Drivers(new HttpInventoryApi(inventoryServiceUrl()), orderPlacement, inventoryEvents);
+            drivers = new Drivers(new HttpInventoryApi(inventoryServiceUrl()), orderPlacement, orderPlacement, inventoryEvents);
         }
 
         /** The DSL's drivers at this tier: REST for inventory-service, Kafka in place of order-service. */

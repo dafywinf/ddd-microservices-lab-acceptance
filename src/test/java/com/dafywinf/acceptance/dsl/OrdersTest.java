@@ -5,7 +5,11 @@ import com.dafywinf.acceptance.support.Aliases;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
 import io.qameta.allure.Story;
+import com.dafywinf.acceptance.drivers.InventoryEvents;
+import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -16,7 +20,8 @@ class OrdersTest {
 
     private final Aliases aliases = Aliases.forNewTest();
     private final FakeDrivers drivers = new FakeDrivers();
-    private final Orders orders = new Orders(aliases, drivers, drivers, new Placements());
+    private final Placements placements = new Placements();
+    private final Orders orders = new Orders(aliases, drivers, drivers, drivers, placements, Duration.ofMillis(500));
 
     @Test
     @Story("Sentences alias every SKU and order ID")
@@ -37,6 +42,31 @@ class OrdersTest {
         orders.place("order: o1", "line: SKU-A x1");
 
         assertThat(drivers.placedOrders).hasSize(2);
+    }
+
+    @Test
+    @Story("A redelivered event is consumed before the spec goes on")
+    void redeliverReturnsOnceInventoryServiceHasRepliedAfterTheDuplicate() {
+        orders.place("order: o1", "line: SKU-A x1");
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+        drivers.replyToRedelivery = new InventoryEvents.StockReserved(aliases.of("o1"));
+
+        orders.redeliver("order: o1");
+
+        assertThat(drivers.redelivered).containsExactly(aliases.of("o1"));
+        // The marker's reply doesn't count for a later confirm…
+        assertThat(placements.eventsBefore(aliases.of("o1"))).isEqualTo(2);
+    }
+
+    @Test
+    @Story("A redelivered event is consumed before the spec goes on")
+    void redeliverFailsWhenNoReplyFollowsTheDuplicate() {
+        orders.place("order: o1", "line: SKU-A x1");
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+
+        assertThatThrownBy(() -> orders.redeliver("order: o1"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("after redelivery");
     }
 
     @Test

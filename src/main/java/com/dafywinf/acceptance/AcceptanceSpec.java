@@ -31,6 +31,6 @@ public abstract class AcceptanceSpec {
     public final void connect(Drivers drivers) {
         var placements = new Placements();
         stock = new Stock(aliases, drivers.inventoryApi(), drivers.inventoryEvents(), placements);
-        orders = new Orders(aliases, drivers.orderPlacement(), drivers.inventoryEvents(), placements);
+        orders = new Orders(aliases, drivers.orderPlacement(), drivers.orderRedelivery(), drivers.inventoryEvents(), placements);
     }
 }
