@@ -19,10 +19,12 @@ src/main/java/com/dafywinf/acceptance/
   AcceptanceSpec.java     base class of every spec: per-test aliases (and the DSL, from T08)
   tiers/                  @Component, @Subsystem, @Pending, and TierCondition, which picks what runs
   support/Aliases.java    per-test suffix on SKUs and order IDs
-  dsl/ drivers/ env/      from T07 onwards
+  env/ComponentEnvironment.java  component tier: inventory-service image + Mongo + Redpanda, started once per run
+  env/TestImages.java     every container image (Renovate keeps them current)
+  dsl/ drivers/           from T08 onwards
 src/test/java/com/dafywinf/acceptance/
   specs/                  the specs (owner-authored; see CODEOWNERS)
-  tiers/ support/         tests of the harness itself
+  tiers/ support/ env/    tests of the harness itself
 ```
 
 ## Running
@@ -30,6 +32,7 @@ src/test/java/com/dafywinf/acceptance/
 ```bash
 mvn verify                                                       # component tier, every service
 mvn verify -Dsut.tier=component -Dsut.service=inventory-service  # one service
+mvn verify -Dsut.version=sha-1a2b3c4                             # another image tag (default: latest release)
 mvn verify -Dsut.tier=subsystem                                  # SIT (from T17)
 mvn verify -DexcludedGroups=pending                              # without red specs
 mvn allure:serve                                                 # Allure report
