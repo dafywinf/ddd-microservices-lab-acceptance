@@ -21,7 +21,7 @@ import java.util.Optional;
  */
 public class TierCondition implements ExecutionCondition {
 
-    static final String TIER = "sut.tier";
+    public static final String TIER = "sut.tier";
     static final String SERVICE = "sut.service";
 
     @Override

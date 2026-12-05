@@ -25,15 +25,26 @@
     <logback.version>1.6.8</logback.version>
     <allure.version>3.2.0</allure.version>
     <aspectj.version>1.9.27</aspectj.version>
+    <kafka.version>4.4.0</kafka.version>
+    <slf4j.version>2.0.20</slf4j.version>
 
     <!-- Which tier to run: component (Testcontainers, per service) or subsystem (SIT). See TierCondition -->
     <sut.tier>component</sut.tier>
     <!-- Component tier only: the service whose specs to run; empty runs every service's component specs -->
     <sut.service/>
+    <!-- Component tier only: the service image tag, e.g. sha-1a2b3c4; empty uses the latest release in TestImages -->
+    <sut.version/>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <!-- Testcontainers brings slf4j-api 1.7, which logback 1.6 can't bind to (SLF4J falls back to a no-op logger and
+           the environment's start-up and service logs vanish). Pin the 2.x the services resolve -->
+      <dependency>
+        <groupId>org.slf4j</groupId>
+        <artifactId>slf4j-api</artifactId>
+        <version>${slf4j.version}</version>
+      </dependency>
       <dependency>
         <groupId>org.junit</groupId>
         <artifactId>junit-bom</artifactId>
@@ -80,6 +91,20 @@
       <artifactId>testcontainers</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-mongodb</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-redpanda</artifactId>
+    </dependency>
+    <!-- AdminClient creates the topics; the Kafka drivers (T08) use it too -->
+    <dependency>
+      <groupId>org.apache.kafka</groupId>
+      <artifactId>kafka-clients</artifactId>
+      <version>${kafka.version}</version>
+    </dependency>
+    <dependency>
       <groupId>io.qameta.allure</groupId>
       <artifactId>allure-jupiter</artifactId>
     </dependency>
@@ -112,6 +137,10 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.6.1</version>
         <configuration>
+          <!-- One fork, reused: the component environment is a singleton per JVM, so this is what makes it start once
+               per run -->
+          <forkCount>1</forkCount>
+          <reuseForks>true</reuseForks>
           <includes>
             <include>**/*Spec.java</include>
             <include>**/*Test.java</include>
@@ -123,6 +152,7 @@
             <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
             <sut.tier>${sut.tier}</sut.tier>
             <sut.service>${sut.service}</sut.service>
+            <sut.version>${sut.version}</sut.version>
           </systemPropertyVariables>
         </configuration>
         <dependencies>
