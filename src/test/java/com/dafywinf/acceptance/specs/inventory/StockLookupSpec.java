@@ -2,7 +2,6 @@ package com.dafywinf.acceptance.specs.inventory;
 
 import com.dafywinf.acceptance.AcceptanceSpec;
 import com.dafywinf.acceptance.tiers.Component;
-import com.dafywinf.acceptance.tiers.Pending;
 import com.dafywinf.acceptance.tiers.Subsystem;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
@@ -10,14 +9,13 @@ import io.qameta.allure.Story;
 import org.junit.jupiter.api.Test;
 
 /**
- * Stock can be looked up one SKU at a time, and an unknown SKU is a 404 with a problem-details code. DRAFT for the
- * owner to approve line by line.
+ * Stock can be looked up one SKU at a time, and an unknown SKU is a 404 with a problem-details code. Green from
+ * inventory-service 1.6.0.
  */
 @Epic("Inventory Management")
 @Feature("Stock Queries")
 @Component("inventory-service")
 @Subsystem
-@Pending("GET /inventory/{sku}, with 404 SKU_NOT_FOUND for an unknown SKU (inventory-service)")
 class StockLookupSpec extends AcceptanceSpec {
 
     @Test
