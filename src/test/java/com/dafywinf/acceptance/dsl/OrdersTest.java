@@ -70,6 +70,17 @@ class OrdersTest {
     }
 
     @Test
+    @Story("A redelivered event is consumed before the spec goes on")
+    void redeliverRefusesBeforeTheOriginalPlacementIsAnswered() {
+        orders.place("order: o1", "line: SKU-A x1");
+
+        assertThatThrownBy(() -> orders.redeliver("order: o1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("before redelivering");
+        assertThat(drivers.redelivered).isEmpty();
+    }
+
+    @Test
     @Story("Malformed sentences fail loudly")
     void malformedSentencesAreRefused() {
         assertThatThrownBy(() -> orders.place("line: SKU-A x2"))

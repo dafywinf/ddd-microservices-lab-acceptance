@@ -73,12 +73,18 @@ public final class Orders {
      * after it checks the state the duplicate left, not the state before it arrived. Component tier only.
      * <p>
      * How it knows: the driver follows the duplicate with an empty {@code OrderPlaced} for the same order, which Kafka
-     * delivers after it, and this waits for a reply. Replies so far don't count for later {@code confirm…}s.
+     * delivers after it, and this waits for a reply. Replies so far don't count for later {@code confirm…}s. The
+     * original placement must already be answered (confirm it first), so its reply can't be mistaken for the marker's.
      */
     @Step("orders.redeliver {args}")
     public void redeliver(String... args) {
         var orderId = aliases.of(Args.parse("orders.redeliver", Set.of("order"), args).required("order"));
         var before = events.forOrder(orderId).size();
+        if (before <= placements.eventsBefore(orderId)) {
+            // Otherwise the original's late reply could be taken for the marker's, and the duplicate still be unread
+            throw new IllegalStateException("orders.redeliver: confirm the placement of " + orderId
+                    + " (stock.confirmReserved or stock.confirmReservationFailed) before redelivering it");
+        }
         redelivery.redeliver(orderId);
         await("inventory-service consumed the redelivered OrderPlaced for " + orderId)
                 .atMost(timeout)

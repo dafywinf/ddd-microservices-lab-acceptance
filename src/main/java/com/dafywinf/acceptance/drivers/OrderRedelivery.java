@@ -13,6 +13,10 @@ public interface OrderRedelivery {
      * {@code OrderPlaced} with no lines for the same order. Both are keyed by the order, so inventory-service consumes
      * them in that order, and any reply that follows the duplicate means the duplicate has been handled.
      * Throws if this run never placed the order.
+     * <p>
+     * Relies on inventory-service answering an {@code OrderPlaced} with no lines (1.6.0 replies {@code StockReserved},
+     * changing nothing). If a later version stops answering one, {@code orders.redeliver} times out on a working
+     * service: look here first, and pick a marker the service does answer.
      */
     void redeliver(String orderId);
 }
