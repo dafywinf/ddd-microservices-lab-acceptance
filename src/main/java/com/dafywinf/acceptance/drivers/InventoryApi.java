@@ -3,7 +3,7 @@ package com.dafywinf.acceptance.drivers;
 import java.util.Optional;
 
 /**
- * inventory-service's REST API: {@code POST /inventory/seed}, {@code GET /inventory} and {@code GET /inventory/{sku}}.
+ * inventory-service's REST API: {@code POST /inventory/seed} and {@code GET /inventory/{sku}}.
  * The same at both tiers; only the base URL differs.
  * <p>
  * Names here are the system's names: the DSL aliases them before calling. For {@link #seed} and {@link #level} a

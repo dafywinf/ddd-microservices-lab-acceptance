@@ -11,25 +11,22 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
  * {@link InventoryApi} over inventory-service's REST endpoints.
  * <p>
- * inventory-service has no lookup by SKU, so {@link #level} pages through {@code GET /inventory} (sorted by SKU,
- * 100 a page, the service's maximum) until it finds the SKU or runs out of pages. That's one or two requests in a
- * fresh component environment; in SIT, where spec data accumulates, it grows with the data. If it gets slow, the fix
- * is a {@code GET /inventory/{sku}} endpoint in the service, not a cache here.
+ * {@link #level} and {@link #lookUp} both use {@code GET /inventory/{sku}} (inventory-service 1.6.0 onwards): one
+ * request, however much data SIT holds. {@link #level} treats 404 {@code SKU_NOT_FOUND} as "not there (yet)".
  * <p>
- * Any status other than the one expected throws, with the status and body. Unknown JSON fields are ignored, so the
+ * For {@link #seed} and {@link #level}, any other status throws, with the status and body. Unknown JSON fields are ignored, so the
  * service can add fields without breaking the harness.
  */
 public final class HttpInventoryApi implements InventoryApi {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
-    private static final int PAGE_SIZE = 100;
+    private static final String SKU_NOT_FOUND = "SKU_NOT_FOUND";
     /** Unreserved URI characters: aliased SKUs are always made of these, so no encoding is needed. */
     private static final Pattern PATH_SAFE = Pattern.compile("[A-Za-z0-9._~-]+");
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -57,24 +54,12 @@ public final class HttpInventoryApi implements InventoryApi {
 
     @Override
     public Optional<StockLevel> level(String sku) {
-        for (int page = 0; ; page++) {
-            var request = HttpRequest.newBuilder(baseUrl.resolve("inventory?page=" + page + "&size=" + PAGE_SIZE))
-                    .timeout(TIMEOUT)
-                    .header("Accept", "application/json")
-                    .GET()
-                    .build();
-            var response = send(request);
-            expect(200, response, "list inventory page " + page);
-            var result = JSON.readValue(response.body(), InventoryPage.class);
-            var found = result.items().stream().filter(item -> sku.equals(item.sku())).findFirst();
-            if (found.isPresent()) {
-                var item = found.get();
-                return Optional.of(new StockLevel(item.sku(), item.available(), item.reserved()));
-            }
-            if (page + 1 >= result.totalPages()) {
-                return Optional.empty();
-            }
-        }
+        return switch (lookUp(sku)) {
+            case Found found -> Optional.of(found.level());
+            case Refused refused when refused.status() == 404 && SKU_NOT_FOUND.equals(refused.code()) -> Optional.empty();
+            case Refused refused -> throw new IllegalStateException("inventory-service: look up " + sku + " returned "
+                    + refused.status() + ", expected 200 or 404 " + SKU_NOT_FOUND + ": " + refused.body());
+        };
     }
 
     @Override
@@ -123,10 +108,8 @@ public final class HttpInventoryApi implements InventoryApi {
         }
     }
 
-    // The wire format: inventory-service's InventoryController.SeedRequest and InventoryPage, and StockItem's fields
+    // The wire format: inventory-service's InventoryController.SeedRequest, and StockItem's fields
     private record SeedRequest(String sku, int available) {}
-
-    private record InventoryPage(List<Item> items, int page, int size, long totalElements, int totalPages) {}
 
     private record Item(String sku, int available, int reserved) {}
 }
