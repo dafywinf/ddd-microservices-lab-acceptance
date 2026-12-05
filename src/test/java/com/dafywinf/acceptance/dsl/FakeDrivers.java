@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * In-memory drivers for testing the DSL on its own: what it sends, and how its {@code confirm…} polls behave. They
  * record calls and return what the test scripts; they don't model inventory-service's rules.
  */
-final class FakeDrivers implements InventoryApi, OrderPlacement, InventoryEvents {
+class FakeDrivers implements InventoryApi, OrderPlacement, InventoryEvents {
 
     final Map<String, StockLevel> levels = new ConcurrentHashMap<>();
     final List<String> placedOrders = new CopyOnWriteArrayList<>();
@@ -30,6 +30,13 @@ final class FakeDrivers implements InventoryApi, OrderPlacement, InventoryEvents
     @Override
     public Optional<StockLevel> level(String sku) {
         return Optional.ofNullable(levels.get(sku));
+    }
+
+    @Override
+    public Lookup lookUp(String sku) {
+        var level = levels.get(sku);
+        return level != null ? new Found(level)
+                : new Refused(404, "SKU_NOT_FOUND", "{\"code\":\"SKU_NOT_FOUND\"}");
     }
 
     @Override
