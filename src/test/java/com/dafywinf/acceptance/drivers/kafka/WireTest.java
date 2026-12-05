@@ -71,6 +71,27 @@ class WireTest {
     }
 
     @Test
+    @Story("Kafka messages use the services' wire format")
+    void theFakeInventoryRepliesAsInventoryServiceDoesPlusTheT15Fields() {
+        var reserved = JSON.readTree(Wire.stockReserved("o1"));
+        assertThat(reserved.propertyNames()).contains("eventId", "occurredAt", "orderId");
+        assertThat(reserved.get("orderId").asString()).isEqualTo("o1");
+
+        var failed = JSON.readTree(Wire.stockReservationFailed("o2", "INSUFFICIENT_STOCK", "SKU-B"));
+        assertThat(failed.propertyNames()).contains("eventId", "occurredAt", "orderId", "reason", "reasonCode", "sku");
+        assertThat(failed.get("reason").asString()).isEqualTo("insufficient stock for sku=SKU-B");
+        assertThat(failed.get("reasonCode").asString()).isEqualTo("INSUFFICIENT_STOCK");
+        assertThat(failed.get("sku").asString()).isEqualTo("SKU-B");
+    }
+
+    @Test
+    @Story("Kafka messages use the services' wire format")
+    void aCausationIdIsReadWhenTheServiceSendsOne() {
+        assertThat(Wire.inventoryEvent("o1", "StockReserved", "{\"orderId\":\"o1\",\"causationId\":\"e9\"}"))
+                .isEqualTo(new InventoryEvents.StockReserved("o1", "e9"));
+    }
+
+    @Test
     @Story("Unreadable records are kept, not dropped")
     void anUnreadableRecordIsKeptAsUnrecognised() {
         assertThat(Wire.inventoryEvent("o1", "StockReserved", "{not json"))

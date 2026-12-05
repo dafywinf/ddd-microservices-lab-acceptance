@@ -40,15 +40,46 @@ final class Wire {
         record LineItem(String sku, int quantity) {}
     }
 
-    record StockReserved(String eventId, String occurredAt, String orderId) {}
+    /** {@code causationId}: not sent yet (dafywinf/ddd-microservices-lab#46); null until it is. */
+    record StockReserved(String eventId, String occurredAt, String orderId, String causationId) {}
 
-    record StockReservationFailed(String eventId, String occurredAt, String orderId, String reason) {}
+    /** {@code reasonCode} and {@code sku}: T15; {@code causationId}: #46. Each null until the service sends it. */
+    record StockReservationFailed(String eventId, String occurredAt, String orderId, String reason,
+                                  String reasonCode, String sku, String causationId) {}
 
-    /** A new {@code OrderPlaced} as JSON: a fresh event ID, so every call is a new event, not a redelivery. */
-    static String orderPlaced(String orderId, List<OrderPlacement.Line> lines) {
+    /** A new {@code OrderPlaced}: a fresh event ID, so every call is a new event, not a redelivery. */
+    static OrderPlaced newOrderPlaced(String orderId, List<OrderPlacement.Line> lines) {
         var items = lines.stream().map(l -> new OrderPlaced.LineItem(l.sku(), l.quantity())).toList();
-        return JSON.writeValueAsString(
-                new OrderPlaced(UUID.randomUUID().toString(), Instant.now().toString(), orderId, items));
+        return new OrderPlaced(UUID.randomUUID().toString(), Instant.now().toString(), orderId, items);
+    }
+
+    /** A new {@code OrderPlaced} as JSON. */
+    static String orderPlaced(String orderId, List<OrderPlacement.Line> lines) {
+        return json(newOrderPlaced(orderId, lines));
+    }
+
+    static String json(Object event) {
+        return JSON.writeValueAsString(event);
+    }
+
+    /** Reads an {@code orders.v1} payload; throws {@code JacksonException} if it doesn't parse. */
+    static OrderPlaced readOrderPlaced(String payload) {
+        return JSON.readValue(payload, OrderPlaced.class);
+    }
+
+    /** {@code StockReserved} as the fake inventory sends it. */
+    static String stockReserved(String orderId) {
+        return json(new StockReserved(UUID.randomUUID().toString(), Instant.now().toString(), orderId, null));
+    }
+
+    /**
+     * {@code StockReservationFailed} as the fake inventory sends it: today's free-text {@code reason}, as
+     * inventory-service writes it, plus T15's {@code reasonCode} and {@code sku}. order-service ignores fields it
+     * doesn't know, so the fake is ready for T15 without breaking older images.
+     */
+    static String stockReservationFailed(String orderId, String reasonCode, String sku) {
+        return json(new StockReservationFailed(UUID.randomUUID().toString(), Instant.now().toString(), orderId,
+                "insufficient stock for sku=" + sku, reasonCode, sku, null));
     }
 
     /** One {@code inventory.v1} record as an event; anything unreadable becomes {@link InventoryEvents.Unrecognised}. */
@@ -57,11 +88,11 @@ final class Wire {
             return switch (type == null ? "" : type) {
                 case STOCK_RESERVED -> {
                     var e = JSON.readValue(payload, StockReserved.class);
-                    yield new InventoryEvents.StockReserved(required(e.orderId()));
+                    yield new InventoryEvents.StockReserved(required(e.orderId()), e.causationId());
                 }
                 case STOCK_RESERVATION_FAILED -> {
                     var e = JSON.readValue(payload, StockReservationFailed.class);
-                    yield new InventoryEvents.StockReservationFailed(required(e.orderId()), e.reason());
+                    yield new InventoryEvents.StockReservationFailed(required(e.orderId()), e.reason(), e.causationId());
                 }
                 default -> new InventoryEvents.Unrecognised(key, type, payload);
             };

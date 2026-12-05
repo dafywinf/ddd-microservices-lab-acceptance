@@ -22,12 +22,14 @@ src/main/java/com/dafywinf/acceptance/
   AcceptanceSpec.java     base class of every spec: per-test aliases and the DSL (stock, orders)
   tiers/                  @Component, @Subsystem, @Pending, and TierCondition, which picks what runs
   support/Aliases.java    per-test suffix on SKUs and order IDs
-  env/ComponentEnvironment.java  component tier: inventory-service image + Mongo + Redpanda, started once per run
+  env/ComponentEnvironment.java  component tier: one service's image + its own Mongo + Redpanda, once per run per service
   env/TestImages.java     every container image (Renovate keeps them current)
   env/Drivers.java        the drivers an environment hands the DSL
   dsl/                    Stock, Orders: the sentences specs use; depend on driver interfaces only
-  drivers/                driver interfaces (InventoryApi, OrderPlacement, InventoryEvents)
-  drivers/http/ kafka/    their implementations: REST, and the orders.v1 / inventory.v1 wire format
+  drivers/                driver interfaces (InventoryApi, OrderApi, OrderPlacement, OrderPlacedEvents, InventoryEvents,
+                          InventoryScript)
+  drivers/http/ kafka/    their implementations: REST, the orders.v1 / inventory.v1 wire format, and the fake
+                          inventory that answers order-service at its component tier
 src/test/java/com/dafywinf/acceptance/
   specs/                  the specs (owner-authored; see CODEOWNERS)
   tiers/ support/ env/ dsl/ drivers/  tests of the harness itself (DslImportRuleTest enforces the DSL's import rule)
@@ -38,7 +40,7 @@ src/test/java/com/dafywinf/acceptance/
 ```bash
 mvn verify                                                       # component tier, every service
 mvn verify -Dsut.tier=component -Dsut.service=inventory-service  # one service
-mvn verify -Dsut.version=sha-1a2b3c4                             # another image tag (default: latest release)
+mvn verify -Dsut.service=order-service -Dsut.version=sha-1a2b3c4 # another image tag for that service (default: latest release)
 mvn verify -Dsut.tier=subsystem                                  # SIT (from T17)
 mvn verify -DexcludedGroups=pending                              # without red specs
 mvn allure:serve                                                 # Allure report

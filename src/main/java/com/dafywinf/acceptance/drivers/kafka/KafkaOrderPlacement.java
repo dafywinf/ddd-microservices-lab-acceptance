@@ -1,7 +1,7 @@
 package com.dafywinf.acceptance.drivers.kafka;
 
 import com.dafywinf.acceptance.drivers.OrderPlacement;
-import com.dafywinf.acceptance.drivers.OrderRedelivery;
+import com.dafywinf.acceptance.drivers.OrderPlacedEvents;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -20,17 +20,17 @@ import java.util.concurrent.TimeoutException;
  * inventory-service's component tier, where order-service isn't running. {@link #place} returns once the broker has
  * acknowledged the record ({@code acks=all}); a send that fails or takes over 10 s throws.
  * <p>
- * Also {@link OrderRedelivery}: it remembers each order's latest {@code OrderPlaced} so it can send it again.
+ * Also {@link OrderPlacedEvents}: it remembers each order's latest {@code OrderPlaced} so it can send it again.
  * <p>
  * One producer for the run, owned and closed by the environment.
  */
-public final class KafkaOrderPlacement implements OrderPlacement, OrderRedelivery, AutoCloseable {
+public final class KafkaOrderPlacement implements OrderPlacement, OrderPlacedEvents, AutoCloseable {
 
     private static final long SEND_TIMEOUT_SECONDS = 10;
 
     private final String topic;
     private final KafkaProducer<String, String> producer;
-    private final Map<String, String> latestPayload = new ConcurrentHashMap<>();
+    private final Map<String, Wire.OrderPlaced> latest = new ConcurrentHashMap<>();
 
     public KafkaOrderPlacement(String bootstrapServers, String topic) {
         this.topic = topic;
@@ -41,20 +41,30 @@ public final class KafkaOrderPlacement implements OrderPlacement, OrderRedeliver
     }
 
     @Override
-    public void place(String orderId, List<Line> lines) {
-        var payload = Wire.orderPlaced(orderId, lines);
-        send(orderId, payload);
-        latestPayload.put(orderId, payload);
+    public String place(String suggestedId, List<Line> lines) {
+        var event = Wire.newOrderPlaced(suggestedId, lines);
+        send(suggestedId, Wire.json(event));
+        latest.put(suggestedId, event);
+        return suggestedId;
     }
 
     @Override
     public void redeliver(String orderId) {
-        var payload = latestPayload.get(orderId);
-        if (payload == null) {
-            throw new IllegalStateException("Can't redeliver " + orderId + ": this run never placed it");
-        }
-        send(orderId, payload);
+        send(orderId, Wire.json(latestOf(orderId)));
         send(orderId, Wire.orderPlaced(orderId, List.of()));
+    }
+
+    @Override
+    public String latestEventId(String orderId) {
+        return latestOf(orderId).eventId();
+    }
+
+    private Wire.OrderPlaced latestOf(String orderId) {
+        var event = latest.get(orderId);
+        if (event == null) {
+            throw new IllegalStateException("This run never placed " + orderId);
+        }
+        return event;
     }
 
     private void send(String orderId, String payload) {
