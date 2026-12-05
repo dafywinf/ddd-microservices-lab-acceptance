@@ -14,6 +14,7 @@ public final class TestImages {
     public static final DockerImageName MONGO             = DockerImageName.parse("mongo:9.0.8");
     public static final DockerImageName REDPANDA          = DockerImageName.parse("redpandadata/redpanda:v26.3.1");
     public static final DockerImageName INVENTORY_SERVICE = DockerImageName.parse("ghcr.io/dafywinf/inventory-service:1.6.0");
+    public static final DockerImageName ORDER_SERVICE     = DockerImageName.parse("ghcr.io/dafywinf/order-service:1.6.1");
 
     private TestImages() {
     }

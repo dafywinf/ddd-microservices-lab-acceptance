@@ -41,7 +41,7 @@ class ComponentEnvironmentTest extends AcceptanceSpec {
     @Story("The service under test is healthy")
     void inventoryServiceReportsHealthy(ComponentEnvironment.Running env) throws Exception {
         var response = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create(env.inventoryServiceUrl() + "/actuator/health"))
+                HttpRequest.newBuilder(URI.create(env.serviceUrl() + "/actuator/health"))
                         .timeout(Duration.ofSeconds(5))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -73,16 +73,17 @@ class ComponentEnvironmentTest extends AcceptanceSpec {
     @Test
     @Story("The image tag comes from sut.version")
     void theImageIsTheRequestedVersionOrTheLatestRelease(ComponentEnvironment.Running env) {
-        var requested = System.getProperty(ComponentEnvironment.VERSION, "");
+        var requested = "inventory-service".equals(System.getProperty("sut.service", ""))
+                ? System.getProperty(ComponentEnvironment.VERSION, "") : "";
         var expected = requested.isBlank() ? TestImages.INVENTORY_SERVICE.getVersionPart() : requested;
 
-        assertThat(env.inventoryServiceImage())
+        assertThat(env.serviceImage())
                 .isEqualTo(TestImages.INVENTORY_SERVICE.withTag(expected).asCanonicalNameString());
     }
 
     @Test
     @Story("The environment starts once per run")
     void theEnvironmentHasStartedOnce() {
-        assertThat(ComponentEnvironment.starts()).isEqualTo(1);
+        assertThat(ComponentEnvironment.starts(ComponentEnvironment.Service.INVENTORY)).isEqualTo(1);
     }
 }

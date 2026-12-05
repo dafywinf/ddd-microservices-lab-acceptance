@@ -3,7 +3,7 @@ package com.dafywinf.acceptance.dsl;
 import com.dafywinf.acceptance.drivers.InventoryApi;
 import com.dafywinf.acceptance.drivers.InventoryEvents;
 import com.dafywinf.acceptance.drivers.OrderPlacement;
-import com.dafywinf.acceptance.drivers.OrderRedelivery;
+import com.dafywinf.acceptance.drivers.OrderPlacedEvents;
 
 import java.util.List;
 import java.util.Map;
@@ -16,7 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * In-memory drivers for testing the DSL on its own: what it sends, and how its {@code confirm…} polls behave. They
  * record calls and return what the test scripts; they don't model inventory-service's rules.
  */
-class FakeDrivers implements InventoryApi, OrderPlacement, OrderRedelivery, InventoryEvents {
+class FakeDrivers implements InventoryApi, OrderPlacement, OrderPlacedEvents, InventoryEvents {
 
     final Map<String, StockLevel> levels = new ConcurrentHashMap<>();
     final List<String> placedOrders = new CopyOnWriteArrayList<>();
@@ -44,9 +44,18 @@ class FakeDrivers implements InventoryApi, OrderPlacement, OrderRedelivery, Inve
     }
 
     @Override
-    public void place(String orderId, List<Line> lines) {
+    public String place(String orderId, List<Line> lines) {
         placedOrders.add(orderId);
         placedLines.put(orderId, lines);
+        return orderId;
+    }
+
+    @Override
+    public String latestEventId(String orderId) {
+        if (!placedOrders.contains(orderId)) {
+            throw new IllegalStateException("never placed " + orderId);
+        }
+        return "event-" + orderId + "-" + placedOrders.lastIndexOf(orderId);
     }
 
     @Override

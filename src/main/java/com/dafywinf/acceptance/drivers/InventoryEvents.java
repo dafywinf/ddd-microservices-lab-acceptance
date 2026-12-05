@@ -20,10 +20,25 @@ public interface InventoryEvents {
         String orderId();
     }
 
-    record StockReserved(String orderId) implements Event {}
+    /**
+     * {@code causationId}: the {@code eventId} of the {@code OrderPlaced} this answers, or null while inventory-service
+     * doesn't send one (dafywinf/ddd-microservices-lab#46).
+     */
+    record StockReserved(String orderId, String causationId) implements Event {
+        public StockReserved(String orderId) {
+            this(orderId, null);
+        }
+    }
 
-    /** {@code reason} is inventory-service's free text, kept for failure messages only: specs never assert on it. */
-    record StockReservationFailed(String orderId, String reason) implements Event {}
+    /**
+     * {@code reason} is inventory-service's free text, kept for failure messages only: specs never assert on it.
+     * {@code causationId} as for {@link StockReserved}.
+     */
+    record StockReservationFailed(String orderId, String reason, String causationId) implements Event {
+        public StockReservationFailed(String orderId, String reason) {
+            this(orderId, reason, null);
+        }
+    }
 
     /**
      * A record keyed by this order that the driver couldn't read: an unknown {@code type} header or a payload that

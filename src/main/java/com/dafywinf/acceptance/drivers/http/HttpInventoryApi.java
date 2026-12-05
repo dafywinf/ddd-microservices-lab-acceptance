@@ -1,7 +1,6 @@
 package com.dafywinf.acceptance.drivers.http;
 
 import com.dafywinf.acceptance.drivers.InventoryApi;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -77,17 +76,7 @@ public final class HttpInventoryApi implements InventoryApi {
             var item = JSON.readValue(response.body(), Item.class);
             return new Found(new StockLevel(item.sku(), item.available(), item.reserved()));
         }
-        return new Refused(response.statusCode(), problemCode(response.body()), response.body());
-    }
-
-    /** The problem-details {@code code}, or null if the body isn't JSON or has none. */
-    private static String problemCode(String body) {
-        try {
-            var code = JSON.readTree(body).get("code");
-            return code != null && code.isString() ? code.asString() : null;
-        } catch (JacksonException e) {
-            return null;
-        }
+        return new Refused(response.statusCode(), Problems.code(response.body()), response.body());
     }
 
     private HttpResponse<String> send(HttpRequest request) {

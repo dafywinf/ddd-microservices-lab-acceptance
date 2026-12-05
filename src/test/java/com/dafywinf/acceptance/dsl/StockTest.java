@@ -31,9 +31,15 @@ class StockTest {
 
     private final Aliases aliases = Aliases.forNewTest();
     private final FakeDrivers drivers = new FakeDrivers();
+    private final FakeOrderService orderService = new FakeOrderService();
+    private final OrderIds ids = new OrderIds(aliases);
     private final Placements placements = new Placements();
-    private final Stock stock = new Stock(aliases, drivers, drivers, placements, TIMEOUT);
-    private final Orders orders = new Orders(aliases, drivers, drivers, drivers, placements);
+    private final Stock stock = stock(drivers, TIMEOUT);
+    private final Orders orders = new Orders(aliases, ids, drivers, orderService, drivers, drivers, orderService, placements);
+
+    private Stock stock(FakeDrivers inventory, Duration timeout) {
+        return new Stock(aliases, ids, inventory, inventory, orderService, inventory, placements, timeout);
+    }
 
     @Test
     @Story("Sentences alias every SKU and order ID")
@@ -95,7 +101,7 @@ class StockTest {
     @Story("confirm… fails at once on the opposite outcome")
     void confirmReservedFailsAtOnceWhenTheReservationFailed() {
         drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock"));
-        var slow = new Stock(aliases, drivers, drivers, placements, Duration.ofSeconds(30));
+        var slow = stock(drivers, Duration.ofSeconds(30));
         var started = System.nanoTime();
 
         assertThatThrownBy(() -> slow.confirmReserved("order: o1"))
@@ -187,7 +193,7 @@ class StockTest {
                 return new Refused(404, null, "{\"status\":404,\"error\":\"Not Found\"}");
             }
         };
-        var onPlain404 = new Stock(aliases, plain404, plain404, placements, TIMEOUT);
+        var onPlain404 = stock(plain404, TIMEOUT);
         assertThatThrownBy(() -> onPlain404.confirmLookupRefused("sku: SKU-Z", "status: 404", "code: SKU_NOT_FOUND"))
                 .isInstanceOf(ConditionTimeoutException.class)
                 .hasMessageContaining("problem-details code");

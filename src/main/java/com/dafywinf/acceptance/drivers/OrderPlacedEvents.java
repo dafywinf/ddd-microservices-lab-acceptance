@@ -1,12 +1,13 @@
 package com.dafywinf.acceptance.drivers;
 
 /**
- * Delivers an order's {@code OrderPlaced} again, as Kafka's at-least-once delivery may. Component tier only: at the
- * subsystem tier order-service publishes, and a spec can't make it repeat itself.
+ * Control over the {@code OrderPlaced} events the harness itself published: inventory-service's component tier only,
+ * where the harness stands in for order-service. At other tiers order-service publishes, and a spec can't make it
+ * repeat itself or tell it which event ID to use.
  * <p>
  * Names here are the system's names: the DSL aliases them before calling.
  */
-public interface OrderRedelivery {
+public interface OrderPlacedEvents {
 
     /**
      * Publishes the order's latest {@code OrderPlaced} again, unchanged (same {@code eventId}), and then a marker: an
@@ -19,4 +20,7 @@ public interface OrderRedelivery {
      * service: look here first, and pick a marker the service does answer.
      */
     void redeliver(String orderId);
+
+    /** The {@code eventId} of the order's latest {@code OrderPlaced} (not a redelivery's marker). Throws if never placed. */
+    String latestEventId(String orderId);
 }

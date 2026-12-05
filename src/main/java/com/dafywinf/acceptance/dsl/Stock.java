@@ -2,6 +2,8 @@ package com.dafywinf.acceptance.dsl;
 
 import com.dafywinf.acceptance.drivers.InventoryApi;
 import com.dafywinf.acceptance.drivers.InventoryEvents;
+import com.dafywinf.acceptance.drivers.InventoryScript;
+import com.dafywinf.acceptance.drivers.OrderPlacedEvents;
 import com.dafywinf.acceptance.support.Aliases;
 import io.qameta.allure.Step;
 
@@ -30,20 +32,54 @@ public final class Stock {
     private final Aliases aliases;
     private final InventoryApi inventory;
     private final InventoryEvents events;
+    private final InventoryScript script;
+    private final OrderPlacedEvents placedEvents;
+    private final OrderIds ids;
     private final Placements placements;
     private final Duration timeout;
 
-    public Stock(Aliases aliases, InventoryApi inventory, InventoryEvents events, Placements placements) {
-        this(aliases, inventory, events, placements, DEFAULT_TIMEOUT);
+    public Stock(Aliases aliases, OrderIds ids, InventoryApi inventory, InventoryEvents events, InventoryScript script,
+                 OrderPlacedEvents placedEvents, Placements placements) {
+        this(aliases, ids, inventory, events, script, placedEvents, placements, DEFAULT_TIMEOUT);
     }
 
     /** For the DSL's own tests, which prove a {@code confirm…} fails without waiting the full default. */
-    Stock(Aliases aliases, InventoryApi inventory, InventoryEvents events, Placements placements, Duration timeout) {
+    Stock(Aliases aliases, OrderIds ids, InventoryApi inventory, InventoryEvents events, InventoryScript script,
+          OrderPlacedEvents placedEvents, Placements placements, Duration timeout) {
         this.aliases = aliases;
+        this.ids = ids;
         this.inventory = inventory;
         this.events = events;
+        this.script = script;
+        this.placedEvents = placedEvents;
         this.placements = placements;
         this.timeout = timeout;
+    }
+
+    /**
+     * {@code stock.willReserve("sku: SKU-A", "sku: SKU-B")}: at order-service's component tier, the fake inventory
+     * reserves these SKUs for any order. Scripts the fake; nothing is sent until an order is placed.
+     */
+    @Step("stock.willReserve {args}")
+    public void willReserve(String... args) {
+        var skus = Args.parse("stock.willReserve", Set.of("sku"), args).all("sku");
+        if (skus.isEmpty()) {
+            throw new IllegalArgumentException("stock.willReserve: give at least one \"sku: …\"");
+        }
+        skus.forEach(sku -> script.willReserve(aliases.of(sku)));
+    }
+
+    /**
+     * {@code stock.willReject("sku: SKU-B")}: at order-service's component tier, the fake inventory fails any order
+     * with a line for these SKUs, as inventory-service does for insufficient stock.
+     */
+    @Step("stock.willReject {args}")
+    public void willReject(String... args) {
+        var skus = Args.parse("stock.willReject", Set.of("sku"), args).all("sku");
+        if (skus.isEmpty()) {
+            throw new IllegalArgumentException("stock.willReject: give at least one \"sku: …\"");
+        }
+        skus.forEach(sku -> script.willReject(aliases.of(sku)));
     }
 
     /** {@code stock.seed("sku: SKU-A", "available: 10")}: sets the SKU's available stock (and reserved to 0). */
@@ -120,7 +156,7 @@ public final class Stock {
     /** {@code stock.confirmReserved("order: o1")}: waits until inventory-service publishes {@code StockReserved}. */
     @Step("stock.confirmReserved {args}")
     public void confirmReserved(String... args) {
-        var orderId = aliases.of(Args.parse("stock.confirmReserved", Set.of("order"), args).required("order"));
+        var orderId = ids.of(Args.parse("stock.confirmReserved", Set.of("order"), args).required("order"));
         awaitOutcome(orderId, InventoryEvents.StockReserved.class, InventoryEvents.StockReservationFailed.class);
     }
 
@@ -131,8 +167,33 @@ public final class Stock {
      */
     @Step("stock.confirmReservationFailed {args}")
     public void confirmReservationFailed(String... args) {
-        var orderId = aliases.of(Args.parse("stock.confirmReservationFailed", Set.of("order"), args).required("order"));
+        var orderId = ids.of(Args.parse("stock.confirmReservationFailed", Set.of("order"), args).required("order"));
         awaitOutcome(orderId, InventoryEvents.StockReservationFailed.class, InventoryEvents.StockReserved.class);
+    }
+
+    /**
+     * {@code stock.confirmReplyNamesPlacement("order: o1")}: inventory-service's reply to the order's latest placement
+     * names that placement: its {@code causationId} is the {@code OrderPlaced}'s {@code eventId}. inventory-service's
+     * component tier only, where the harness knows the event ID (dafywinf/ddd-microservices-lab#46).
+     */
+    @Step("stock.confirmReplyNamesPlacement {args}")
+    public void confirmReplyNamesPlacement(String... args) {
+        var orderId = ids.of(Args.parse("stock.confirmReplyNamesPlacement", Set.of("order"), args).required("order"));
+        var eventId = placedEvents.latestEventId(orderId);
+        await("a reply naming OrderPlaced " + eventId + " for " + orderId)
+                .atMost(timeout)
+                .pollInterval(POLL_INTERVAL)
+                .untilAsserted(() -> assertThat(sinceLatestPlacement(orderId))
+                        .as("causationId of inventory.v1 replies for %s since its latest placement", orderId)
+                        .anySatisfy(e -> assertThat(causationId(e)).isEqualTo(eventId)));
+    }
+
+    private static String causationId(InventoryEvents.Event event) {
+        return switch (event) {
+            case InventoryEvents.StockReserved r -> r.causationId();
+            case InventoryEvents.StockReservationFailed f -> f.causationId();
+            case InventoryEvents.Unrecognised u -> null;
+        };
     }
 
     private void awaitOutcome(String orderId,

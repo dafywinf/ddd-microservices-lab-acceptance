@@ -21,7 +21,7 @@ class ComponentEnvironmentSharedTest extends AcceptanceSpec {
     @Test
     @Story("The environment starts once per run")
     void anotherSpecClassSharesTheSameEnvironment(ComponentEnvironment.Running env) {
-        assertThat(env.inventoryServiceUrl()).startsWith("http://");
-        assertThat(ComponentEnvironment.starts()).isEqualTo(1);
+        assertThat(env.serviceUrl()).startsWith("http://");
+        assertThat(ComponentEnvironment.starts(ComponentEnvironment.Service.INVENTORY)).isEqualTo(1);
     }
 }
