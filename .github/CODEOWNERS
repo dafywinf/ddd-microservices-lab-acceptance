@@ -1,0 +1,5 @@
+# Specs and contracts are the owner's words: every change needs the owner's review (design: "Read every spec line").
+/src/test/java/com/dafywinf/acceptance/specs/  @dafywinf
+/contracts/                                     @dafywinf
+# The reviewer's checklist decides what gets flagged, so it's owned too
+/.claude/agents/spec-reviewer.md                @dafywinf
