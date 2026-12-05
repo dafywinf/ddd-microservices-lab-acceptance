@@ -1,5 +1,9 @@
 package com.dafywinf.acceptance.env;
 
+import com.dafywinf.acceptance.AcceptanceSpec;
+import com.dafywinf.acceptance.drivers.http.HttpInventoryApi;
+import com.dafywinf.acceptance.drivers.kafka.KafkaInventoryEvents;
+import com.dafywinf.acceptance.drivers.kafka.KafkaOrderPlacement;
 import com.dafywinf.acceptance.tiers.Component;
 import com.dafywinf.acceptance.tiers.TierCondition;
 import org.apache.kafka.clients.admin.Admin;
@@ -47,7 +51,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * "Once per run" means once per test JVM; the pom pins surefire to a single fork.
  * <p>
- * Registered on {@code AcceptanceSpec}. A test gets the endpoints by declaring a {@link Running} parameter.
+ * Registered on {@code AcceptanceSpec}. Before each component test it connects the spec's DSL to the environment's
+ * {@link Drivers}. A harness test can also get the endpoints by declaring a {@link Running} parameter.
  */
 public final class ComponentEnvironment implements BeforeEachCallback, ParameterResolver {
 
@@ -65,7 +70,11 @@ public final class ComponentEnvironment implements BeforeEachCallback, Parameter
     @Override
     public void beforeEach(ExtensionContext context) {
         if (runsAtComponentTier(context)) {
-            running(context);
+            var running = running(context);
+            context.getTestInstance()
+                    .filter(AcceptanceSpec.class::isInstance)
+                    .map(AcceptanceSpec.class::cast)
+                    .ifPresent(spec -> spec.connect(running.drivers()));
         }
     }
 
@@ -116,6 +125,9 @@ public final class ComponentEnvironment implements BeforeEachCallback, Parameter
         private final MongoDBContainer mongo;
         private final RedpandaContainer redpanda;
         private final GenericContainer<?> inventoryService;
+        private KafkaOrderPlacement orderPlacement;
+        private KafkaInventoryEvents inventoryEvents;
+        private Drivers drivers;
 
         private Running(DockerImageName inventoryImage) {
             network = Network.newNetwork();
@@ -150,6 +162,7 @@ public final class ComponentEnvironment implements BeforeEachCallback, Parameter
                 running.disableTopicAutoCreation();
                 running.createTopics();
                 running.inventoryService.start();
+                running.startDrivers();
             } catch (RuntimeException e) {
                 try {
                     running.close();
@@ -161,6 +174,21 @@ public final class ComponentEnvironment implements BeforeEachCallback, Parameter
             STARTS.incrementAndGet();
             log.info("Component environment ready: inventory-service at {}", running.inventoryServiceUrl());
             return running;
+        }
+
+        /**
+         * One producer on {@code orders.v1} and one observer on {@code inventory.v1} for the run. The observer starts
+         * before any spec can publish, so it sees every reply.
+         */
+        private void startDrivers() {
+            orderPlacement = new KafkaOrderPlacement(kafkaBootstrapServers(), ORDERS_TOPIC);
+            inventoryEvents = new KafkaInventoryEvents(kafkaBootstrapServers(), INVENTORY_TOPIC);
+            drivers = new Drivers(new HttpInventoryApi(inventoryServiceUrl()), orderPlacement, inventoryEvents);
+        }
+
+        /** The DSL's drivers at this tier: REST for inventory-service, Kafka in place of order-service. */
+        public Drivers drivers() {
+            return drivers;
         }
 
         private void disableTopicAutoCreation() {
@@ -206,6 +234,12 @@ public final class ComponentEnvironment implements BeforeEachCallback, Parameter
 
         @Override
         public void close() {
+            if (inventoryEvents != null) {
+                inventoryEvents.close();
+            }
+            if (orderPlacement != null) {
+                orderPlacement.close();
+            }
             inventoryService.close();
             redpanda.close();
             mongo.close();

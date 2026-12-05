@@ -1,0 +1,45 @@
+package com.dafywinf.acceptance.dsl;
+
+import com.dafywinf.acceptance.drivers.InventoryApi;
+import com.dafywinf.acceptance.drivers.InventoryEvents;
+import com.dafywinf.acceptance.drivers.OrderPlacement;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * In-memory drivers for testing the DSL on its own: what it sends, and how its {@code confirm…} polls behave. They
+ * record calls and return what the test scripts; they don't model inventory-service's rules.
+ */
+final class FakeDrivers implements InventoryApi, OrderPlacement, InventoryEvents {
+
+    final Map<String, StockLevel> levels = new ConcurrentHashMap<>();
+    final List<String> placedOrders = new CopyOnWriteArrayList<>();
+    final Map<String, List<Line>> placedLines = new ConcurrentHashMap<>();
+    final List<Event> events = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void seed(String sku, int available) {
+        levels.put(sku, new StockLevel(sku, available, 0));
+    }
+
+    @Override
+    public Optional<StockLevel> level(String sku) {
+        return Optional.ofNullable(levels.get(sku));
+    }
+
+    @Override
+    public void place(String orderId, List<Line> lines) {
+        placedOrders.add(orderId);
+        placedLines.put(orderId, lines);
+    }
+
+    @Override
+    public List<Event> forOrder(String orderId) {
+        return events.stream().filter(e -> Objects.equals(orderId, e.orderId())).toList();
+    }
+}

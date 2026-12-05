@@ -1,0 +1,169 @@
+package com.dafywinf.acceptance.dsl;
+
+import com.dafywinf.acceptance.drivers.InventoryApi.StockLevel;
+import com.dafywinf.acceptance.drivers.InventoryEvents;
+import com.dafywinf.acceptance.support.Aliases;
+import io.qameta.allure.Epic;
+import io.qameta.allure.Feature;
+import io.qameta.allure.Story;
+import org.awaitility.core.ConditionTimeoutException;
+import org.awaitility.core.TerminalFailureException;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The stock DSL against in-memory drivers: it aliases what it sends, and each {@code confirm…} passes on the
+ * outcome, fails when it doesn't come, and fails at once on the opposite outcome. The real drivers are covered by
+ * {@code InventoryDslTest} at the component tier.
+ */
+@Epic("Acceptance Harness")
+@Feature("DSL")
+class StockTest {
+
+    /** Short, so the failing cases don't wait the full 5 s default. */
+    private static final Duration TIMEOUT = Duration.ofMillis(500);
+
+    private final Aliases aliases = Aliases.forNewTest();
+    private final FakeDrivers drivers = new FakeDrivers();
+    private final Placements placements = new Placements();
+    private final Stock stock = new Stock(aliases, drivers, drivers, placements, TIMEOUT);
+    private final Orders orders = new Orders(aliases, drivers, drivers, placements);
+
+    @Test
+    @Story("Sentences alias every SKU and order ID")
+    void seedSendsTheAliasedSku() {
+        stock.seed("sku: SKU-A", "available: 10");
+
+        assertThat(drivers.levels).containsOnlyKeys("SKU-A-" + aliases.suffix());
+        assertThat(drivers.levels.get(aliases.of("SKU-A")).available()).isEqualTo(10);
+    }
+
+    @Test
+    @Story("confirm… polls for the outcome")
+    void confirmLevelPassesWhenTheLevelArrivesWithinTheTimeout() {
+        var sku = aliases.of("SKU-A");
+        CompletableFuture.runAsync(() -> drivers.levels.put(sku, new StockLevel(sku, 8, 2)),
+                CompletableFuture.delayedExecutor(150, TimeUnit.MILLISECONDS));
+
+        stock.confirmLevel("sku: SKU-A", "available: 8", "reserved: 2");
+    }
+
+    @Test
+    @Story("confirm… polls for the outcome")
+    void confirmLevelFailsWhenTheLevelIsWrong() {
+        stock.seed("sku: SKU-A", "available: 10");
+
+        assertThatThrownBy(() -> stock.confirmLevel("sku: SKU-A", "available: 8"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("available for " + aliases.of("SKU-A"));
+        assertThatThrownBy(() -> stock.confirmLevel("sku: SKU-A", "reserved: 2"))
+                .isInstanceOf(ConditionTimeoutException.class);
+    }
+
+    @Test
+    @Story("confirm… polls for the outcome")
+    void confirmLevelFailsForAnUnknownSku() {
+        assertThatThrownBy(() -> stock.confirmLevel("sku: SKU-Z", "available: 0"))
+                .isInstanceOf(ConditionTimeoutException.class);
+    }
+
+    @Test
+    @Story("confirm… polls for the outcome")
+    void confirmReservedPassesOnStockReservedForThatOrder() {
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+
+        stock.confirmReserved("order: o1");
+    }
+
+    @Test
+    @Story("confirm… polls for the outcome")
+    void confirmReservedIgnoresOtherOrdersAndTimesOut() {
+        drivers.events.add(new InventoryEvents.StockReserved("o1"));             // unaliased: another test's order
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o2")));
+
+        assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
+                .isInstanceOf(ConditionTimeoutException.class);
+    }
+
+    @Test
+    @Story("confirm… fails at once on the opposite outcome")
+    void confirmReservedFailsAtOnceWhenTheReservationFailed() {
+        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock"));
+        var slow = new Stock(aliases, drivers, drivers, placements, Duration.ofSeconds(30));
+        var started = System.nanoTime();
+
+        assertThatThrownBy(() -> slow.confirmReserved("order: o1"))
+                .isInstanceOf(TerminalFailureException.class)
+                .hasMessageContaining("StockReservationFailed");
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+    }
+
+    @Test
+    @Story("confirm… polls for the outcome")
+    void confirmReservationFailedPassesOnStockReservationFailed() {
+        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "unknown sku"));
+
+        stock.confirmReservationFailed("order: o1");
+    }
+
+    @Test
+    @Story("confirm… fails at once on the opposite outcome")
+    void confirmReservationFailedFailsAtOnceWhenStockWasReserved() {
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+
+        assertThatThrownBy(() -> stock.confirmReservationFailed("order: o1"))
+                .isInstanceOf(TerminalFailureException.class)
+                .hasMessageContaining("StockReserved");
+    }
+
+    @Test
+    @Story("confirm… polls for the outcome")
+    void anUnrecognisedEventDoesNotCountAsAnOutcome() {
+        drivers.events.add(new InventoryEvents.Unrecognised(aliases.of("o1"), "StockReserved", "{not json"));
+
+        assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("{not json");
+    }
+
+    @Test
+    @Story("confirm… looks only after the latest placement")
+    void aSecondPlacementIsNotConfirmedByTheReplyToTheFirst() {
+        orders.place("order: o1", "line: SKU-A x1");
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+        stock.confirmReserved("order: o1");
+
+        orders.place("order: o1", "line: SKU-A x1");
+
+        assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
+                .isInstanceOf(ConditionTimeoutException.class);
+        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock"));
+        stock.confirmReservationFailed("order: o1");
+    }
+
+    @Test
+    @Story("Malformed sentences fail loudly")
+    void malformedSentencesAreRefused() {
+        assertThatThrownBy(() -> stock.seed("sku: SKU-A"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("\"available: …\" is required");
+        assertThatThrownBy(() -> stock.seed("sku: SKU-A", "availble: 10"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unknown key \"availble\"");
+        assertThatThrownBy(() -> stock.seed("sku SKU-A", "available: 10"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("expected \"key: value\"");
+        assertThatThrownBy(() -> stock.seed("sku: SKU-A", "available: ten"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("whole number");
+        assertThatThrownBy(() -> stock.seed("sku: SKU-A", "sku: SKU-B", "available: 1"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("given 2 times");
+        assertThatThrownBy(() -> stock.confirmLevel("sku: SKU-A"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("or both");
+        assertThatThrownBy(() -> stock.confirmReservationFailed("order: o1", "reason: insufficient stock"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unknown key \"reason\"");
+        assertThat(drivers.levels).isEmpty();
+    }
+}
