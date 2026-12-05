@@ -11,6 +11,9 @@ They run against built service images, never against service code:
 Specs talk to the services only through a DSL (`stock.seed(…)`, `orders.place(…)`) that reaches them through REST
 and the `orders.v1` / `inventory.v1` topics. Why and how: [design](https://github.com/dafywinf/ddd-microservices-lab/blob/main/docs/atdd/design.md),
 [tasks](https://github.com/dafywinf/ddd-microservices-lab/blob/main/docs/atdd/tasks.md).
+How the pieces fit together (repos, CI jobs, image tags, the red–green loop, the task roadmap, trade-offs), written
+to be reused for other systems: [the pattern](docs/atdd-pattern/acceptance-testing-pattern.md)
+([PDF](docs/atdd-pattern/acceptance-testing-pattern.pdf)).
 
 ## Layout
 
