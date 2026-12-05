@@ -3,6 +3,7 @@ package com.dafywinf.acceptance.dsl;
 import com.dafywinf.acceptance.drivers.InventoryApi;
 import com.dafywinf.acceptance.drivers.InventoryEvents;
 import com.dafywinf.acceptance.drivers.OrderPlacement;
+import com.dafywinf.acceptance.drivers.OrderRedelivery;
 
 import java.util.List;
 import java.util.Map;
@@ -15,12 +16,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * In-memory drivers for testing the DSL on its own: what it sends, and how its {@code confirm…} polls behave. They
  * record calls and return what the test scripts; they don't model inventory-service's rules.
  */
-class FakeDrivers implements InventoryApi, OrderPlacement, InventoryEvents {
+class FakeDrivers implements InventoryApi, OrderPlacement, OrderRedelivery, InventoryEvents {
 
     final Map<String, StockLevel> levels = new ConcurrentHashMap<>();
     final List<String> placedOrders = new CopyOnWriteArrayList<>();
     final Map<String, List<Line>> placedLines = new ConcurrentHashMap<>();
     final List<Event> events = new CopyOnWriteArrayList<>();
+    final List<String> redelivered = new CopyOnWriteArrayList<>();
+    /** What inventory-service "replies" to a redelivery's marker; null for no reply. */
+    volatile Event replyToRedelivery;
 
     @Override
     public void seed(String sku, int available) {
@@ -43,6 +47,14 @@ class FakeDrivers implements InventoryApi, OrderPlacement, InventoryEvents {
     public void place(String orderId, List<Line> lines) {
         placedOrders.add(orderId);
         placedLines.put(orderId, lines);
+    }
+
+    @Override
+    public void redeliver(String orderId) {
+        redelivered.add(orderId);
+        if (replyToRedelivery != null) {
+            events.add(replyToRedelivery);
+        }
     }
 
     @Override

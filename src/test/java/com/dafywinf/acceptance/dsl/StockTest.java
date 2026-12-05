@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The stock DSL against in-memory drivers: it aliases what it sends, and each {@code confirm…} passes on the
  * outcome, fails when it doesn't come, and fails at once on the opposite outcome. The real drivers are covered by
- * {@code InventoryDslTest} at the component tier.
+ * the specs at the component tier.
  */
 @Epic("Acceptance Harness")
 @Feature("DSL")
@@ -33,7 +33,7 @@ class StockTest {
     private final FakeDrivers drivers = new FakeDrivers();
     private final Placements placements = new Placements();
     private final Stock stock = new Stock(aliases, drivers, drivers, placements, TIMEOUT);
-    private final Orders orders = new Orders(aliases, drivers, drivers, placements);
+    private final Orders orders = new Orders(aliases, drivers, drivers, drivers, placements);
 
     @Test
     @Story("Sentences alias every SKU and order ID")

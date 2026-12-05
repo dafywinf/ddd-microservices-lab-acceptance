@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The Kafka payloads match what the services exchange today (their {@code Events} records, serialised by Spring's
- * Jackson 3 mapper). {@code InventoryDslTest} proves the same against the real inventory-service image.
+ * Jackson 3 mapper). {@code ReserveStockSpec} proves the same against the real inventory-service image.
  */
 @Epic("Acceptance Harness")
 @Feature("Drivers")

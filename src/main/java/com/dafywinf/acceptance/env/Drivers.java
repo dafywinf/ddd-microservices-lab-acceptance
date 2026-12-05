@@ -3,6 +3,7 @@ package com.dafywinf.acceptance.env;
 import com.dafywinf.acceptance.drivers.InventoryApi;
 import com.dafywinf.acceptance.drivers.InventoryEvents;
 import com.dafywinf.acceptance.drivers.OrderPlacement;
+import com.dafywinf.acceptance.drivers.OrderRedelivery;
 
 import java.util.Optional;
 
@@ -10,7 +11,8 @@ import java.util.Optional;
  * The drivers an environment gives the DSL. Each tier fills it differently: the component tier with Kafka for
  * {@link OrderPlacement}, the subsystem tier (T17) with order-service's REST API.
  */
-public record Drivers(InventoryApi inventoryApi, OrderPlacement orderPlacement, InventoryEvents inventoryEvents) {
+public record Drivers(InventoryApi inventoryApi, OrderPlacement orderPlacement, OrderRedelivery orderRedelivery,
+                      InventoryEvents inventoryEvents) {
 
     /**
      * For a test no environment runs: an untiered harness test, or a tier this run didn't select. Any use throws
@@ -35,6 +37,9 @@ public record Drivers(InventoryApi inventoryApi, OrderPlacement orderPlacement, 
                     }
                 },
                 (orderId, lines) -> {
+                    throw noEnvironment();
+                },
+                orderId -> {
                     throw noEnvironment();
                 },
                 orderId -> {
