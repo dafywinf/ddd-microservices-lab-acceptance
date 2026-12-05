@@ -75,6 +75,8 @@ public final class Orders {
      * How it knows: the driver follows the duplicate with an empty {@code OrderPlaced} for the same order, which Kafka
      * delivers after it, and this waits for a reply. Replies so far don't count for later {@code confirm…}s. The
      * original placement must already be answered (confirm it first), so its reply can't be mistaken for the marker's.
+     * Both rules are workarounds for replies not naming the event they answer; dafywinf/ddd-microservices-lab#46
+     * (a {@code causationId} on replies) removes them.
      */
     @Step("orders.redeliver {args}")
     public void redeliver(String... args) {
