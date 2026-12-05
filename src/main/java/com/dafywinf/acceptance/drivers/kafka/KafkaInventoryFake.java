@@ -1,6 +1,7 @@
 package com.dafywinf.acceptance.drivers.kafka;
 
 import com.dafywinf.acceptance.drivers.InventoryScript;
+import com.dafywinf.acceptance.drivers.OrderPlacement;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -19,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -46,6 +48,7 @@ public final class KafkaInventoryFake implements InventoryScript, AutoCloseable 
     private final KafkaProducer<String, String> producer;
     private final Map<String, Outcome> script = new ConcurrentHashMap<>();
     private final Map<String, List<String>> problems = new ConcurrentHashMap<>();
+    private final Map<String, List<OrderPlacement.Line>> received = new ConcurrentHashMap<>();
     private final Thread poller;
     private volatile boolean running = true;
     private volatile Throwable failure;
@@ -89,6 +92,11 @@ public final class KafkaInventoryFake implements InventoryScript, AutoCloseable 
     }
 
     @Override
+    public Optional<List<OrderPlacement.Line>> received(String orderId) {
+        return Optional.ofNullable(received.get(orderId));
+    }
+
+    @Override
     public List<String> problems(String orderId) {
         if (failure != null) {
             throw new IllegalStateException("The fake inventory has stopped", failure);
@@ -124,17 +132,32 @@ public final class KafkaInventoryFake implements InventoryScript, AutoCloseable 
             return;
         }
         var orderId = event.orderId();
-        var items = event.items() == null ? List.<Wire.OrderPlaced.LineItem>of() : event.items();
-        var rejected = items.stream().filter(i -> script.get(i.sku()) == Outcome.REJECT).findFirst();
-        if (rejected.isPresent()) {
-            reply(orderId, Wire.STOCK_RESERVATION_FAILED,
-                    Wire.stockReservationFailed(orderId, INSUFFICIENT_STOCK, rejected.get().sku()));
+        if (orderId == null || orderId.isBlank()) {
+            problem(record.key(), "OrderPlaced without an orderId: " + record.value());
+            return;
+        }
+        var items = event.items();
+        if (items == null || items.isEmpty()) {
+            // order-service never places an empty order; lines that went missing on the way mustn't be confirmed
+            problem(orderId, "OrderPlaced has no lines: " + record.value());
+            return;
+        }
+        received.put(orderId, items.stream().map(i -> new OrderPlacement.Line(i.sku(), i.quantity())).toList());
+        var bad = items.stream().filter(i -> i.sku() == null || i.quantity() < 1).toList();
+        if (!bad.isEmpty()) {
+            problem(orderId, "OrderPlaced has lines without a SKU or with a quantity under 1: " + bad);
             return;
         }
         var unscripted = items.stream().map(Wire.OrderPlaced.LineItem::sku).filter(s -> !script.containsKey(s)).toList();
         if (!unscripted.isEmpty()) {
             problem(orderId, "OrderPlaced has SKUs nobody scripted: " + unscripted
                     + "; script them with stock.willReserve or stock.willReject");
+            return;
+        }
+        var rejected = items.stream().filter(i -> script.get(i.sku()) == Outcome.REJECT).findFirst();
+        if (rejected.isPresent()) {
+            reply(orderId, Wire.STOCK_RESERVATION_FAILED,
+                    Wire.stockReservationFailed(orderId, INSUFFICIENT_STOCK, rejected.get().sku()));
             return;
         }
         reply(orderId, Wire.STOCK_RESERVED, Wire.stockReserved(orderId));

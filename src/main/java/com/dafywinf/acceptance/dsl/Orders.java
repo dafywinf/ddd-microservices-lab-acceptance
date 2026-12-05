@@ -9,7 +9,10 @@ import com.dafywinf.acceptance.support.Aliases;
 import io.qameta.allure.Step;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -43,6 +46,8 @@ public final class Orders {
     private final InventoryScript script;
     private final Placements placements;
     private final Duration timeout;
+    /** The lines this test placed, per system order ID, to check the order order-service published. */
+    private final Map<String, List<OrderPlacement.Line>> placedLines = new HashMap<>();
     private Object lastAttempt;
     private String lastAttemptDescription;
 
@@ -80,6 +85,7 @@ public final class Orders {
             var id = ids.of(name);
             for (var line : lines) {
                 mustSucceed(api.addLine(id, line.sku(), line.quantity()), "orders.place: add " + line + " to " + name);
+                placedLines.computeIfAbsent(id, k -> new ArrayList<>()).add(line);
             }
             placements.placed(id, events.forOrder(id).size());
             mustSucceed(api.place(id), "orders.place: place " + name);
@@ -89,6 +95,7 @@ public final class Orders {
             placements.placed(suggested, events.forOrder(suggested).size());
             var id = placement.place(suggested, lines);
             ids.placed(name, id);
+            placedLines.put(id, lines);
             if (!id.equals(suggested)) {
                 // A new ID the service just chose has no earlier replies. Counting now could count its own reply,
                 // which may already be here, and so hide it from confirm…
@@ -111,6 +118,7 @@ public final class Orders {
         var name = parsed.required("order");
         for (var line : lines(parsed)) {
             mustSucceed(api.addLine(ids.of(name), line.sku(), line.quantity()), "orders.addLine: add " + line + " to " + name);
+            placedLines.computeIfAbsent(ids.of(name), k -> new ArrayList<>()).add(line);
         }
     }
 
@@ -166,8 +174,9 @@ public final class Orders {
 
     /**
      * {@code orders.confirmStatus("order: o1", "status: CONFIRMED")}: waits until order-service shows the order in that
-     * status. For a rejection, {@code "reason: INSUFFICIENT_STOCK"} and {@code "sku: SKU-B"} also check why. Fails at
-     * once if the fake inventory couldn't answer the order (an unscripted SKU, say).
+     * status. For a rejection, {@code "reason: INSUFFICIENT_STOCK"} and {@code "sku: SKU-B"} also check why. Where a
+     * fake inventory answers, fails at once if it couldn't answer the order (an unscripted SKU, say), or if the
+     * {@code OrderPlaced} it received doesn't carry the lines this test placed.
      */
     @Step("orders.confirmStatus {args}")
     public void confirmStatus(String... args) {
@@ -180,8 +189,12 @@ public final class Orders {
         await("orders.confirmStatus " + name)
                 .atMost(timeout)
                 .pollInterval(POLL_INTERVAL)
-                .failFast("the fake inventory couldn't answer " + name,
-                        () -> !script.problems(id).isEmpty())
+                // One condition: Awaitility keeps only the last failFast given
+                .failFast("the fake inventory couldn't answer " + name + ", or the OrderPlaced it received doesn't "
+                                + "carry the lines placed (" + placedLines.get(id) + ")",
+                        () -> !script.problems(id).isEmpty()
+                                || placedLines.containsKey(id) && script.received(id)
+                                        .map(got -> !sameLines(got, placedLines.get(id))).orElse(false))
                 .untilAsserted(() -> {
                     var lookup = api.get(id);
                     assertThat(lookup).as("looking up %s", name).isInstanceOf(OrderApi.Found.class);
@@ -221,6 +234,14 @@ public final class Orders {
                         .as("inventory.v1 events for %s after redelivery", orderId)
                         .hasSizeGreaterThan(before));
         placements.placed(orderId, events.forOrder(orderId).size());
+    }
+
+    /** Same lines, in any order (the event's order isn't part of the contract). */
+    private static boolean sameLines(List<OrderPlacement.Line> a, List<OrderPlacement.Line> b) {
+        var counts = new HashMap<OrderPlacement.Line, Integer>();
+        a.forEach(l -> counts.merge(l, 1, Integer::sum));
+        b.forEach(l -> counts.merge(l, -1, Integer::sum));
+        return counts.values().stream().allMatch(c -> c == 0);
     }
 
     private void attempted(String description, Object answer) {

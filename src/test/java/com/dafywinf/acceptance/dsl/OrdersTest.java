@@ -170,6 +170,27 @@ class OrdersTest {
     }
 
     @Test
+    @Story("confirm… polls for the outcome")
+    void confirmStatusFailsAtOnceWhenThePublishedOrderLostALine() {
+        var slow = new Orders(aliases, new OrderIds(aliases), drivers, orderService, drivers, drivers, orderService,
+                placements, Duration.ofSeconds(30));
+        slow.create("order: o1");
+        slow.place("order: o1", "line: SKU-A x2", "line: SKU-B x1");
+        var id = orderService.orders.keySet().iterator().next();
+        orderService.orders.put(id, new OrderApi.OrderView(id, "CONFIRMED", List.of(), null, null));
+        orderService.received.put(id, List.of(new com.dafywinf.acceptance.drivers.OrderPlacement.Line(aliases.of("SKU-A"), 2)));
+
+        assertThatThrownBy(() -> slow.confirmStatus("order: o1", "status: CONFIRMED"))
+                .isInstanceOf(TerminalFailureException.class).hasMessageContaining("doesn't carry the lines placed")
+                .hasMessageContaining(aliases.of("SKU-B"));
+
+        orderService.received.put(id, List.of(
+                new com.dafywinf.acceptance.drivers.OrderPlacement.Line(aliases.of("SKU-B"), 1),
+                new com.dafywinf.acceptance.drivers.OrderPlacement.Line(aliases.of("SKU-A"), 2)));
+        slow.confirmStatus("order: o1", "status: CONFIRMED");
+    }
+
+    @Test
     @Story("Malformed sentences fail loudly")
     void malformedSentencesAreRefused() {
         assertThatThrownBy(() -> orders.place("line: SKU-A x2"))

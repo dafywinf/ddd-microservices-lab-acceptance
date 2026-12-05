@@ -7,6 +7,7 @@ import com.dafywinf.acceptance.drivers.OrderPlacement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -20,6 +21,7 @@ class FakeOrderService implements OrderApi, InventoryScript {
     final Map<String, OrderView> orders = new ConcurrentHashMap<>();
     final Map<String, String> scripted = new ConcurrentHashMap<>();
     final Map<String, List<String>> problems = new ConcurrentHashMap<>();
+    final Map<String, List<OrderPlacement.Line>> received = new ConcurrentHashMap<>();
     final List<String> calls = new CopyOnWriteArrayList<>();
     /** The answer to the next addLine or place; null to accept. */
     volatile Refused refuseNext;
@@ -76,6 +78,11 @@ class FakeOrderService implements OrderApi, InventoryScript {
     @Override
     public void willReject(String sku) {
         scripted.put(sku, "REJECT");
+    }
+
+    @Override
+    public Optional<List<OrderPlacement.Line>> received(String orderId) {
+        return Optional.ofNullable(received.get(orderId));
     }
 
     @Override
