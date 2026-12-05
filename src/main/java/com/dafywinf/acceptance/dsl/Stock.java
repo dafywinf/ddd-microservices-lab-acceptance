@@ -1,0 +1,104 @@
+package com.dafywinf.acceptance.dsl;
+
+import com.dafywinf.acceptance.drivers.InventoryApi;
+import com.dafywinf.acceptance.drivers.InventoryEvents;
+import com.dafywinf.acceptance.support.Aliases;
+import io.qameta.allure.Step;
+
+import java.time.Duration;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+/**
+ * The inventory side of the DSL: seed stock, then confirm what inventory-service did with it.
+ * <p>
+ * Every {@code confirm…} is a bounded poll ({@link #DEFAULT_TIMEOUT}), never a sleep: it passes as soon as the
+ * outcome is seen and fails when the time is up, showing what was seen instead. Reservation confirmations fail at
+ * once if the opposite outcome arrives first. Every SKU and order ID goes through {@link Aliases}. Depends on driver
+ * interfaces only (enforced by a test).
+ */
+public final class Stock {
+
+    /** How long a {@code confirm…} waits. Don't raise it to make a spec pass; find out why it's slow. */
+    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration POLL_INTERVAL = Duration.ofMillis(100);
+
+    private final Aliases aliases;
+    private final InventoryApi inventory;
+    private final InventoryEvents events;
+    private final Duration timeout;
+
+    public Stock(Aliases aliases, InventoryApi inventory, InventoryEvents events) {
+        this(aliases, inventory, events, DEFAULT_TIMEOUT);
+    }
+
+    /** For the DSL's own tests, which prove a {@code confirm…} fails without waiting the full default. */
+    Stock(Aliases aliases, InventoryApi inventory, InventoryEvents events, Duration timeout) {
+        this.aliases = aliases;
+        this.inventory = inventory;
+        this.events = events;
+        this.timeout = timeout;
+    }
+
+    /** {@code stock.seed("sku: SKU-A", "available: 10")}: sets the SKU's available stock (and reserved to 0). */
+    @Step("stock.seed {args}")
+    public void seed(String... args) {
+        var parsed = Args.parse("stock.seed", Set.of("sku", "available"), args);
+        inventory.seed(aliases.of(parsed.required("sku")), parsed.requiredInt("available"));
+    }
+
+    /**
+     * {@code stock.confirmLevel("sku: SKU-A", "available: 8", "reserved: 2")}: waits until the SKU shows those levels.
+     * Give {@code available}, {@code reserved} or both.
+     */
+    @Step("stock.confirmLevel {args}")
+    public void confirmLevel(String... args) {
+        var parsed = Args.parse("stock.confirmLevel", Set.of("sku", "available", "reserved"), args);
+        var sku = aliases.of(parsed.required("sku"));
+        var available = parsed.optionalInt("available");
+        var reserved = parsed.optionalInt("reserved");
+        if (available.isEmpty() && reserved.isEmpty()) {
+            throw parsed.error("give \"available: …\", \"reserved: …\" or both");
+        }
+        await("stock.confirmLevel " + sku).atMost(timeout).pollInterval(POLL_INTERVAL).untilAsserted(() -> {
+            var level = inventory.level(sku);
+            assertThat(level).as("stock level of %s", sku).isPresent();
+            available.ifPresent(a -> assertThat(level.get().available()).as("available for %s", sku).isEqualTo(a));
+            reserved.ifPresent(r -> assertThat(level.get().reserved()).as("reserved for %s", sku).isEqualTo(r));
+        });
+    }
+
+    /** {@code stock.confirmReserved("order: o1")}: waits until inventory-service publishes {@code StockReserved}. */
+    @Step("stock.confirmReserved {args}")
+    public void confirmReserved(String... args) {
+        var orderId = aliases.of(Args.parse("stock.confirmReserved", Set.of("order"), args).required("order"));
+        awaitOutcome(orderId, InventoryEvents.StockReserved.class, InventoryEvents.StockReservationFailed.class);
+    }
+
+    /**
+     * {@code stock.confirmReservationFailed("order: o1")}: waits until inventory-service publishes
+     * {@code StockReservationFailed}. There's no {@code reason:} argument yet: today the reason is free text, and specs
+     * don't assert on text. T15 adds a reason code to assert on.
+     */
+    @Step("stock.confirmReservationFailed {args}")
+    public void confirmReservationFailed(String... args) {
+        var orderId = aliases.of(Args.parse("stock.confirmReservationFailed", Set.of("order"), args).required("order"));
+        awaitOutcome(orderId, InventoryEvents.StockReservationFailed.class, InventoryEvents.StockReserved.class);
+    }
+
+    private void awaitOutcome(String orderId,
+                              Class<? extends InventoryEvents.Event> expected,
+                              Class<? extends InventoryEvents.Event> opposite) {
+        await(expected.getSimpleName() + " for " + orderId)
+                .atMost(timeout)
+                .pollInterval(POLL_INTERVAL)
+                .failFast("inventory-service published " + opposite.getSimpleName() + " for " + orderId
+                                + ", expected " + expected.getSimpleName(),
+                        () -> events.forOrder(orderId).stream().anyMatch(opposite::isInstance))
+                .untilAsserted(() -> assertThat(events.forOrder(orderId))
+                        .as("inventory.v1 events for %s", orderId)
+                        .anyMatch(expected::isInstance));
+    }
+}

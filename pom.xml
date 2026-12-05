@@ -27,6 +27,8 @@
     <aspectj.version>1.9.27</aspectj.version>
     <kafka.version>4.4.0</kafka.version>
     <slf4j.version>2.0.20</slf4j.version>
+    <jackson.version>3.1.8</jackson.version>
+    <archunit.version>1.5.1</archunit.version>
 
     <!-- Which tier to run: component (Testcontainers, per service) or subsystem (SIT). See TierCondition -->
     <sut.tier>component</sut.tier>
@@ -104,6 +106,12 @@
       <artifactId>kafka-clients</artifactId>
       <version>${kafka.version}</version>
     </dependency>
+    <!-- The drivers' JSON, for REST bodies and Kafka payloads. Jackson 3, as the services use -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
+    </dependency>
     <dependency>
       <groupId>io.qameta.allure</groupId>
       <artifactId>allure-jupiter</artifactId>
@@ -118,6 +126,13 @@
     <dependency>
       <groupId>org.junit.platform</groupId>
       <artifactId>junit-platform-testkit</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Enforces the DSL's import rule: dsl/ depends on driver interfaces only -->
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+      <version>${archunit.version}</version>
       <scope>test</scope>
     </dependency>
   </dependencies>

@@ -19,15 +19,18 @@ to be reused for other systems: [the pattern](docs/atdd-pattern/acceptance-testi
 
 ```text
 src/main/java/com/dafywinf/acceptance/
-  AcceptanceSpec.java     base class of every spec: per-test aliases (and the DSL, from T08)
+  AcceptanceSpec.java     base class of every spec: per-test aliases and the DSL (stock, orders)
   tiers/                  @Component, @Subsystem, @Pending, and TierCondition, which picks what runs
   support/Aliases.java    per-test suffix on SKUs and order IDs
   env/ComponentEnvironment.java  component tier: inventory-service image + Mongo + Redpanda, started once per run
   env/TestImages.java     every container image (Renovate keeps them current)
-  dsl/ drivers/           from T08 onwards
+  env/Drivers.java        the drivers an environment hands the DSL
+  dsl/                    Stock, Orders: the sentences specs use; depend on driver interfaces only
+  drivers/                driver interfaces (InventoryApi, OrderPlacement, InventoryEvents)
+  drivers/http/ kafka/    their implementations: REST, and the orders.v1 / inventory.v1 wire format
 src/test/java/com/dafywinf/acceptance/
   specs/                  the specs (owner-authored; see CODEOWNERS)
-  tiers/ support/ env/    tests of the harness itself
+  tiers/ support/ env/ dsl/ drivers/  tests of the harness itself (DslImportRuleTest enforces the DSL's import rule)
 ```
 
 ## Running
