@@ -1,6 +1,7 @@
 package com.dafywinf.acceptance.drivers.http;
 
 import com.dafywinf.acceptance.drivers.InventoryApi;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -12,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * {@link InventoryApi} over inventory-service's REST endpoints.
@@ -28,6 +30,8 @@ public final class HttpInventoryApi implements InventoryApi {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final int PAGE_SIZE = 100;
+    /** Unreserved URI characters: aliased SKUs are always made of these, so no encoding is needed. */
+    private static final Pattern PATH_SAFE = Pattern.compile("[A-Za-z0-9._~-]+");
     private static final JsonMapper JSON = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
@@ -70,6 +74,34 @@ public final class HttpInventoryApi implements InventoryApi {
             if (page + 1 >= result.totalPages()) {
                 return Optional.empty();
             }
+        }
+    }
+
+    @Override
+    public Lookup lookUp(String sku) {
+        if (!PATH_SAFE.matcher(sku).matches()) {
+            throw new IllegalArgumentException("SKU \"" + sku + "\" can't go in a URL path as is");
+        }
+        var request = HttpRequest.newBuilder(baseUrl.resolve("inventory/" + sku))
+                .timeout(TIMEOUT)
+                .header("Accept", "application/json, application/problem+json")
+                .GET()
+                .build();
+        var response = send(request);
+        if (response.statusCode() == 200) {
+            var item = JSON.readValue(response.body(), Item.class);
+            return new Found(new StockLevel(item.sku(), item.available(), item.reserved()));
+        }
+        return new Refused(response.statusCode(), problemCode(response.body()), response.body());
+    }
+
+    /** The problem-details {@code code}, or null if the body isn't JSON or has none. */
+    private static String problemCode(String body) {
+        try {
+            var code = JSON.readTree(body).get("code");
+            return code != null && code.isString() ? code.asString() : null;
+        } catch (JacksonException e) {
+            return null;
         }
     }
 

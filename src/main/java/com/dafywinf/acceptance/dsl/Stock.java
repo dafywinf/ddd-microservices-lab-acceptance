@@ -74,6 +74,49 @@ public final class Stock {
         });
     }
 
+    /**
+     * {@code stock.confirmLookup("sku: SKU-A", "available: 10", "reserved: 0")}: waits until looking the SKU up by
+     * itself ({@code GET /inventory/{sku}}) answers with those levels. Give {@code available}, {@code reserved} or both.
+     */
+    @Step("stock.confirmLookup {args}")
+    public void confirmLookup(String... args) {
+        var parsed = Args.parse("stock.confirmLookup", Set.of("sku", "available", "reserved"), args);
+        var sku = aliases.of(parsed.required("sku"));
+        var available = parsed.optionalInt("available");
+        var reserved = parsed.optionalInt("reserved");
+        if (available.isEmpty() && reserved.isEmpty()) {
+            throw parsed.error("give \"available: …\", \"reserved: …\" or both");
+        }
+        await("stock.confirmLookup " + sku).atMost(timeout).pollInterval(POLL_INTERVAL).untilAsserted(() -> {
+            var lookup = inventory.lookUp(sku);
+            assertThat(lookup).as("looking up %s", sku).isInstanceOf(InventoryApi.Found.class);
+            var level = ((InventoryApi.Found) lookup).level();
+            assertThat(level.sku()).as("SKU looked up").isEqualTo(sku);
+            available.ifPresent(v -> assertThat(level.available()).as("available for %s", sku).isEqualTo(v));
+            reserved.ifPresent(v -> assertThat(level.reserved()).as("reserved for %s", sku).isEqualTo(v));
+        });
+    }
+
+    /**
+     * {@code stock.confirmLookupRefused("sku: SKU-Z", "status: 404", "code: SKU_NOT_FOUND")}: looking the SKU up
+     * is refused with that status and problem-details {@code code}. Asserts the code, never the {@code detail} text.
+     */
+    @Step("stock.confirmLookupRefused {args}")
+    public void confirmLookupRefused(String... args) {
+        var parsed = Args.parse("stock.confirmLookupRefused", Set.of("sku", "status", "code"), args);
+        var sku = aliases.of(parsed.required("sku"));
+        var status = parsed.requiredInt("status");
+        var code = parsed.required("code");
+        await("stock.confirmLookupRefused " + sku).atMost(timeout).pollInterval(POLL_INTERVAL).untilAsserted(() -> {
+            var lookup = inventory.lookUp(sku);
+            assertThat(lookup).as("looking up %s", sku).isInstanceOf(InventoryApi.Refused.class);
+            var refused = (InventoryApi.Refused) lookup;
+            assertThat(refused.status()).as("status looking up %s (body: %s)", sku, refused.body()).isEqualTo(status);
+            assertThat(refused.code()).as("problem-details code looking up %s (body: %s)", sku, refused.body())
+                    .isEqualTo(code);
+        });
+    }
+
     /** {@code stock.confirmReserved("order: o1")}: waits until inventory-service publishes {@code StockReserved}. */
     @Step("stock.confirmReserved {args}")
     public void confirmReserved(String... args) {

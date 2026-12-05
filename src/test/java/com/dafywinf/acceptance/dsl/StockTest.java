@@ -148,6 +148,57 @@ class StockTest {
     }
 
     @Test
+    @Story("Look up stock by SKU")
+    void confirmLookupPassesWhenTheSkuIsFoundWithThoseLevels() {
+        stock.seed("sku: SKU-A", "available: 10");
+
+        stock.confirmLookup("sku: SKU-A", "available: 10", "reserved: 0");
+    }
+
+    @Test
+    @Story("Look up stock by SKU")
+    void confirmLookupFailsWhenTheLookupIsRefusedOrTheLevelsDiffer() {
+        assertThatThrownBy(() -> stock.confirmLookup("sku: SKU-A", "available: 10"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("Refused");
+
+        stock.seed("sku: SKU-A", "available: 10");
+        assertThatThrownBy(() -> stock.confirmLookup("sku: SKU-A", "available: 9"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("available for " + aliases.of("SKU-A"));
+    }
+
+    @Test
+    @Story("Look up stock by SKU")
+    void confirmLookupRefusedPassesOnThatStatusAndCode() {
+        stock.confirmLookupRefused("sku: SKU-Z", "status: 404", "code: SKU_NOT_FOUND");
+    }
+
+    @Test
+    @Story("Look up stock by SKU")
+    void confirmLookupRefusedFailsOnAnotherCodeAStatusOnlyRefusalOrAFoundSku() {
+        assertThatThrownBy(() -> stock.confirmLookupRefused("sku: SKU-Z", "status: 404", "code: ORDER_NOT_FOUND"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("problem-details code");
+
+        var plain404 = new FakeDrivers() {
+            @Override
+            public Lookup lookUp(String sku) {
+                return new Refused(404, null, "{\"status\":404,\"error\":\"Not Found\"}");
+            }
+        };
+        var onPlain404 = new Stock(aliases, plain404, plain404, placements, TIMEOUT);
+        assertThatThrownBy(() -> onPlain404.confirmLookupRefused("sku: SKU-Z", "status: 404", "code: SKU_NOT_FOUND"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("problem-details code");
+
+        stock.seed("sku: SKU-A", "available: 1");
+        assertThatThrownBy(() -> stock.confirmLookupRefused("sku: SKU-A", "status: 404", "code: SKU_NOT_FOUND"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("Found");
+    }
+
+    @Test
     @Story("Malformed sentences fail loudly")
     void malformedSentencesAreRefused() {
         assertThatThrownBy(() -> stock.seed("sku: SKU-A"))

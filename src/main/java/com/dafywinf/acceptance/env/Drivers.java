@@ -28,6 +28,11 @@ public record Drivers(InventoryApi inventoryApi, OrderPlacement orderPlacement, 
                     public Optional<StockLevel> level(String sku) {
                         throw noEnvironment();
                     }
+
+                    @Override
+                    public Lookup lookUp(String sku) {
+                        throw noEnvironment();
+                    }
                 },
                 (orderId, lines) -> {
                     throw noEnvironment();

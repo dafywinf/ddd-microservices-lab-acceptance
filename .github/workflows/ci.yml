@@ -9,8 +9,10 @@ permissions:
   contents: read
 
 jobs:
-  # Runs the harness tests and every spec the default tier (component) selects. Docker is available on the runner
-  # for Testcontainers. The reviewer and red-check jobs come in T10
+  # Runs the harness tests and every spec the default tier (component) selects, except @Pending ones: those specify
+  # behaviour the services don't have yet and are expected to fail. Until T10's red-check (which requires every
+  # pending spec to fail) they don't run in CI. Docker is available on the runner for Testcontainers. The reviewer
+  # and red-check jobs come in T10
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -21,7 +23,7 @@ jobs:
           distribution: 'temurin'
           cache: maven
       - name: Verify
-        run: mvn clean verify --batch-mode -ntp
+        run: mvn clean verify --batch-mode -ntp -DexcludedGroups=pending
       - name: Test summary
         if: ${{ !cancelled() }}
         run: |
