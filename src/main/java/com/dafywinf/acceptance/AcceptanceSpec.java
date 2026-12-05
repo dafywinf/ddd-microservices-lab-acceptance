@@ -1,6 +1,7 @@
 package com.dafywinf.acceptance;
 
 import com.dafywinf.acceptance.dsl.Orders;
+import com.dafywinf.acceptance.dsl.Placements;
 import com.dafywinf.acceptance.dsl.Stock;
 import com.dafywinf.acceptance.env.ComponentEnvironment;
 import com.dafywinf.acceptance.env.Drivers;
@@ -28,7 +29,8 @@ public abstract class AcceptanceSpec {
 
     /** Points this test's DSL at an environment's drivers. Called by the environment extensions; specs never call it. */
     public final void connect(Drivers drivers) {
-        stock = new Stock(aliases, drivers.inventoryApi(), drivers.inventoryEvents());
-        orders = new Orders(aliases, drivers.orderPlacement());
+        var placements = new Placements();
+        stock = new Stock(aliases, drivers.inventoryApi(), drivers.inventoryEvents(), placements);
+        orders = new Orders(aliases, drivers.orderPlacement(), drivers.inventoryEvents(), placements);
     }
 }

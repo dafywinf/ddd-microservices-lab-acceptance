@@ -1,5 +1,6 @@
 package com.dafywinf.acceptance.dsl;
 
+import com.dafywinf.acceptance.drivers.InventoryEvents;
 import com.dafywinf.acceptance.drivers.OrderPlacement;
 import com.dafywinf.acceptance.support.Aliases;
 import io.qameta.allure.Step;
@@ -20,15 +21,20 @@ public final class Orders {
 
     private final Aliases aliases;
     private final OrderPlacement placement;
+    private final InventoryEvents events;
+    private final Placements placements;
 
-    public Orders(Aliases aliases, OrderPlacement placement) {
+    public Orders(Aliases aliases, OrderPlacement placement, InventoryEvents events, Placements placements) {
         this.aliases = aliases;
         this.placement = placement;
+        this.events = events;
+        this.placements = placements;
     }
 
     /**
      * {@code orders.place("order: o1", "line: SKU-A x2", "line: SKU-B x1")}. Each call is a new placement (a new
-     * event at the component tier), not a redelivery of an earlier one.
+     * event at the component tier), not a redelivery of an earlier one; {@code stock.confirm…} then looks only at
+     * replies that arrive after it.
      */
     @Step("orders.place {args}")
     public void place(String... args) {
@@ -41,6 +47,7 @@ public final class Orders {
             }
             return new OrderPlacement.Line(aliases.of(m.group(1)), Integer.parseInt(m.group(2)));
         }).toList();
+        placements.placed(orderId, events.forOrder(orderId).size());
         placement.place(orderId, lines);
     }
 }

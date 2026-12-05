@@ -6,6 +6,7 @@ import com.dafywinf.acceptance.support.Aliases;
 import io.qameta.allure.Step;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,8 +16,9 @@ import static org.awaitility.Awaitility.await;
  * The inventory side of the DSL: seed stock, then confirm what inventory-service did with it.
  * <p>
  * Every {@code confirm…} is a bounded poll ({@link #DEFAULT_TIMEOUT}), never a sleep: it passes as soon as the
- * outcome is seen and fails when the time is up, showing what was seen instead. Reservation confirmations fail at
- * once if the opposite outcome arrives first. Every SKU and order ID goes through {@link Aliases}. Depends on driver
+ * outcome is seen and fails when the time is up, showing what was seen instead. Reservation confirmations look
+ * only at replies after the order's latest {@code orders.place}, and fail at once if the opposite outcome arrives
+ * first. A reply still in flight from an earlier placement can't be told apart, so confirm between placements. Every SKU and order ID goes through {@link Aliases}. Depends on driver
  * interfaces only (enforced by a test).
  */
 public final class Stock {
@@ -28,17 +30,19 @@ public final class Stock {
     private final Aliases aliases;
     private final InventoryApi inventory;
     private final InventoryEvents events;
+    private final Placements placements;
     private final Duration timeout;
 
-    public Stock(Aliases aliases, InventoryApi inventory, InventoryEvents events) {
-        this(aliases, inventory, events, DEFAULT_TIMEOUT);
+    public Stock(Aliases aliases, InventoryApi inventory, InventoryEvents events, Placements placements) {
+        this(aliases, inventory, events, placements, DEFAULT_TIMEOUT);
     }
 
     /** For the DSL's own tests, which prove a {@code confirm…} fails without waiting the full default. */
-    Stock(Aliases aliases, InventoryApi inventory, InventoryEvents events, Duration timeout) {
+    Stock(Aliases aliases, InventoryApi inventory, InventoryEvents events, Placements placements, Duration timeout) {
         this.aliases = aliases;
         this.inventory = inventory;
         this.events = events;
+        this.placements = placements;
         this.timeout = timeout;
     }
 
@@ -96,9 +100,14 @@ public final class Stock {
                 .pollInterval(POLL_INTERVAL)
                 .failFast("inventory-service published " + opposite.getSimpleName() + " for " + orderId
                                 + ", expected " + expected.getSimpleName(),
-                        () -> events.forOrder(orderId).stream().anyMatch(opposite::isInstance))
-                .untilAsserted(() -> assertThat(events.forOrder(orderId))
-                        .as("inventory.v1 events for %s", orderId)
+                        () -> sinceLatestPlacement(orderId).stream().anyMatch(opposite::isInstance))
+                .untilAsserted(() -> assertThat(sinceLatestPlacement(orderId))
+                        .as("inventory.v1 events for %s since its latest placement", orderId)
                         .anyMatch(expected::isInstance));
+    }
+
+    private List<InventoryEvents.Event> sinceLatestPlacement(String orderId) {
+        var all = events.forOrder(orderId);
+        return all.subList(Math.min(placements.eventsBefore(orderId), all.size()), all.size());
     }
 }

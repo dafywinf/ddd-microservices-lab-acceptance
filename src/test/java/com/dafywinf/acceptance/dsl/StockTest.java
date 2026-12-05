@@ -31,7 +31,9 @@ class StockTest {
 
     private final Aliases aliases = Aliases.forNewTest();
     private final FakeDrivers drivers = new FakeDrivers();
-    private final Stock stock = new Stock(aliases, drivers, drivers, TIMEOUT);
+    private final Placements placements = new Placements();
+    private final Stock stock = new Stock(aliases, drivers, drivers, placements, TIMEOUT);
+    private final Orders orders = new Orders(aliases, drivers, drivers, placements);
 
     @Test
     @Story("Sentences alias every SKU and order ID")
@@ -93,7 +95,7 @@ class StockTest {
     @Story("confirm… fails at once on the opposite outcome")
     void confirmReservedFailsAtOnceWhenTheReservationFailed() {
         drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock"));
-        var slow = new Stock(aliases, drivers, drivers, Duration.ofSeconds(30));
+        var slow = new Stock(aliases, drivers, drivers, placements, Duration.ofSeconds(30));
         var started = System.nanoTime();
 
         assertThatThrownBy(() -> slow.confirmReserved("order: o1"))
@@ -128,6 +130,21 @@ class StockTest {
         assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
                 .isInstanceOf(ConditionTimeoutException.class)
                 .hasMessageContaining("{not json");
+    }
+
+    @Test
+    @Story("confirm… looks only after the latest placement")
+    void aSecondPlacementIsNotConfirmedByTheReplyToTheFirst() {
+        orders.place("order: o1", "line: SKU-A x1");
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+        stock.confirmReserved("order: o1");
+
+        orders.place("order: o1", "line: SKU-A x1");
+
+        assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
+                .isInstanceOf(ConditionTimeoutException.class);
+        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock"));
+        stock.confirmReservationFailed("order: o1");
     }
 
     @Test

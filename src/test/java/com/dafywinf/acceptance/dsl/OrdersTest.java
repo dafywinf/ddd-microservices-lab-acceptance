@@ -16,7 +16,7 @@ class OrdersTest {
 
     private final Aliases aliases = Aliases.forNewTest();
     private final FakeDrivers drivers = new FakeDrivers();
-    private final Orders orders = new Orders(aliases, drivers);
+    private final Orders orders = new Orders(aliases, drivers, drivers, new Placements());
 
     @Test
     @Story("Sentences alias every SKU and order ID")

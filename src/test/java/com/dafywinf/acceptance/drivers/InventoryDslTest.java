@@ -39,6 +39,8 @@ class InventoryDslTest extends AcceptanceSpec {
         orders.place("order: o1", "line: SKU-A x1", "line: SKU-NONE x1");
 
         stock.confirmReservationFailed("order: o1");
+        // Checked after the failure reply, which inventory-service sends only once it has handled the order, so
+        // this isn't just reading back the seed
         stock.confirmLevel("sku: SKU-A", "available: 10", "reserved: 0");
     }
 }
