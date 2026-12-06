@@ -2,7 +2,6 @@ package com.dafywinf.acceptance.specs.orders;
 
 import com.dafywinf.acceptance.AcceptanceSpec;
 import com.dafywinf.acceptance.tiers.Component;
-import com.dafywinf.acceptance.tiers.Pending;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
 import io.qameta.allure.Story;
@@ -29,7 +28,6 @@ class OrderLifecycleSpec extends AcceptanceSpec {
     }
 
     @Test
-    @Pending("T15: order-service doesn't store or return the rejection reason and SKU")
     @Story("A rejected order shows why")
     void aRejectedOrderShowsTheReasonAndTheSku() {
         stock.willReserve("sku: SKU-A");
