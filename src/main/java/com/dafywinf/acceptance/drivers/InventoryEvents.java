@@ -18,11 +18,14 @@ public interface InventoryEvents {
 
     sealed interface Event {
         String orderId();
+
+        /** The {@code eventId} of the {@code OrderPlaced} this answers; null if unknown. */
+        String causationId();
     }
 
     /**
-     * {@code causationId}: the {@code eventId} of the {@code OrderPlaced} this answers, or null while inventory-service
-     * doesn't send one (dafywinf/ddd-microservices-lab#46).
+     * {@code causationId}: the {@code eventId} of the {@code OrderPlaced} this answers (dafywinf/ddd-microservices-lab#46);
+     * null only from a service too old to send it.
      */
     record StockReserved(String orderId, String causationId) implements Event {
         public StockReserved(String orderId) {
@@ -44,5 +47,10 @@ public interface InventoryEvents {
      * A record keyed by this order that the driver couldn't read: an unknown {@code type} header or a payload that
      * doesn't parse. Kept, not dropped, so a {@code confirm…} that times out can show what did arrive.
      */
-    record Unrecognised(String orderId, String type, String payload) implements Event {}
+    record Unrecognised(String orderId, String type, String payload) implements Event {
+        @Override
+        public String causationId() {
+            return null;
+        }
+    }
 }

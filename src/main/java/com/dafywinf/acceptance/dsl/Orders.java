@@ -44,7 +44,6 @@ public final class Orders {
     private final OrderPlacedEvents placedEvents;
     private final InventoryEvents events;
     private final InventoryScript script;
-    private final Placements placements;
     private final Duration timeout;
     /** The lines this test placed, per system order ID, to check the order order-service published. */
     private final Map<String, List<OrderPlacement.Line>> placedLines = new HashMap<>();
@@ -52,13 +51,13 @@ public final class Orders {
     private String lastAttemptDescription;
 
     public Orders(Aliases aliases, OrderIds ids, OrderPlacement placement, OrderApi api, OrderPlacedEvents placedEvents,
-                  InventoryEvents events, InventoryScript script, Placements placements) {
-        this(aliases, ids, placement, api, placedEvents, events, script, placements, Stock.DEFAULT_TIMEOUT);
+                  InventoryEvents events, InventoryScript script) {
+        this(aliases, ids, placement, api, placedEvents, events, script, Stock.DEFAULT_TIMEOUT);
     }
 
     /** For the DSL's own tests, which prove a failing poll fails without waiting the full default. */
     Orders(Aliases aliases, OrderIds ids, OrderPlacement placement, OrderApi api, OrderPlacedEvents placedEvents,
-           InventoryEvents events, InventoryScript script, Placements placements, Duration timeout) {
+           InventoryEvents events, InventoryScript script, Duration timeout) {
         this.aliases = aliases;
         this.ids = ids;
         this.placement = placement;
@@ -66,14 +65,13 @@ public final class Orders {
         this.placedEvents = placedEvents;
         this.events = events;
         this.script = script;
-        this.placements = placements;
         this.timeout = timeout;
     }
 
     /**
      * {@code orders.place("order: o1", "line: SKU-A x2", "line: SKU-B x1")}: a new order with these lines is placed.
      * For a draft this test created ({@code orders.create}), adds any lines given and places it. Each call is
-     * a new placement, not a redelivery of an earlier one; {@code stock.confirm…} then looks only at replies after it.
+     * a new placement, not a redelivery of an earlier one; {@code stock.confirm…} then looks only at replies to it.
      * Any refusal throws: to expect one, use {@code orders.tryPlace}.
      */
     @Step("orders.place {args}")
@@ -87,20 +85,12 @@ public final class Orders {
                 mustSucceed(api.addLine(id, line.sku(), line.quantity()), "orders.place: add " + line + " to " + name);
                 placedLines.computeIfAbsent(id, k -> new ArrayList<>()).add(line);
             }
-            placements.placed(id, events.forOrder(id).size());
             mustSucceed(api.place(id), "orders.place: place " + name);
             ids.placed(name, id);
         } else {
-            var suggested = aliases.of(name);
-            placements.placed(suggested, events.forOrder(suggested).size());
-            var id = placement.place(suggested, lines);
+            var id = placement.place(aliases.of(name), lines);
             ids.placed(name, id);
             placedLines.put(id, lines);
-            if (!id.equals(suggested)) {
-                // A new ID the service just chose has no earlier replies. Counting now could count its own reply,
-                // which may already be here, and so hide it from confirm…
-                placements.placed(id, 0);
-            }
         }
     }
 
@@ -137,7 +127,6 @@ public final class Orders {
     public void tryPlace(String... args) {
         var name = Args.parse("orders.tryPlace", Set.of("order"), args).required("order");
         var id = ids.of(name);
-        placements.placed(id, events.forOrder(id).size());
         var answer = api.place(id);
         if (answer instanceof OrderApi.Accepted) {
             ids.placed(name, id);
@@ -211,29 +200,20 @@ public final class Orders {
      * after it checks the state the duplicate left, not the state before it arrived. inventory-service's component
      * tier only.
      * <p>
-     * How it knows: the driver follows the duplicate with an empty {@code OrderPlaced} for the same order, which Kafka
-     * delivers after it, and this waits for a reply. Replies so far don't count for later {@code confirm…}s. The
-     * original placement must already be answered (confirm it first), so its reply can't be mistaken for the marker's.
-     * Both rules are workarounds for replies not naming the event they answer; dafywinf/ddd-microservices-lab#46
-     * (a {@code causationId} on replies) removes them.
+     * How it knows: the driver follows the duplicate with a marker, an empty {@code OrderPlaced} for the same order
+     * with a new {@code eventId}, which Kafka delivers after it. This waits for the reply naming the marker
+     * ({@code causationId}). Later {@code stock.confirm…}s still look at replies to the original placement.
      */
     @Step("orders.redeliver {args}")
     public void redeliver(String... args) {
         var orderId = ids.of(Args.parse("orders.redeliver", Set.of("order"), args).required("order"));
-        var before = events.forOrder(orderId).size();
-        if (before <= placements.eventsBefore(orderId)) {
-            // Otherwise the original's late reply could be taken for the marker's, and the duplicate still be unread
-            throw new IllegalStateException("orders.redeliver: confirm the placement of " + orderId
-                    + " (stock.confirmReserved or stock.confirmReservationFailed) before redelivering it");
-        }
-        placedEvents.redeliver(orderId);
+        var marker = placedEvents.redeliver(orderId);
         await("inventory-service consumed the redelivered OrderPlaced for " + orderId)
                 .atMost(timeout)
                 .pollInterval(POLL_INTERVAL)
                 .untilAsserted(() -> assertThat(events.forOrder(orderId))
-                        .as("inventory.v1 events for %s after redelivery", orderId)
-                        .hasSizeGreaterThan(before));
-        placements.placed(orderId, events.forOrder(orderId).size());
+                        .as("inventory.v1 events for %s (expected one answering the marker %s)", orderId, marker)
+                        .anyMatch(e -> marker.equals(e.causationId())));
     }
 
     /** Same lines, in any order (the event's order isn't part of the contract). */

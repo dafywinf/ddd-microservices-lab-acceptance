@@ -8,7 +8,6 @@ import com.dafywinf.acceptance.support.Aliases;
 import io.qameta.allure.Step;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,9 +18,9 @@ import static org.awaitility.Awaitility.await;
  * <p>
  * Every {@code confirm…} is a bounded poll ({@link #DEFAULT_TIMEOUT}), never a sleep: it passes as soon as the
  * outcome is seen and fails when the time is up, showing what was seen instead. Reservation confirmations look
- * only at replies after the order's latest {@code orders.place}, and fail at once if the opposite outcome arrives
- * first. A reply still in flight from an earlier placement can't be told apart, so confirm between placements. Every SKU and order ID goes through {@link Aliases}. Depends on driver
- * interfaces only (enforced by a test).
+ * only at the replies to the order's latest {@code orders.place}: those whose {@code causationId} is that
+ * {@code OrderPlaced}'s {@code eventId}. They fail at once if the opposite outcome arrives. Every SKU and order ID
+ * goes through {@link Aliases}. Depends on driver interfaces only (enforced by a test).
  */
 public final class Stock {
 
@@ -35,24 +34,22 @@ public final class Stock {
     private final InventoryScript script;
     private final OrderPlacedEvents placedEvents;
     private final OrderIds ids;
-    private final Placements placements;
     private final Duration timeout;
 
     public Stock(Aliases aliases, OrderIds ids, InventoryApi inventory, InventoryEvents events, InventoryScript script,
-                 OrderPlacedEvents placedEvents, Placements placements) {
-        this(aliases, ids, inventory, events, script, placedEvents, placements, DEFAULT_TIMEOUT);
+                 OrderPlacedEvents placedEvents) {
+        this(aliases, ids, inventory, events, script, placedEvents, DEFAULT_TIMEOUT);
     }
 
     /** For the DSL's own tests, which prove a {@code confirm…} fails without waiting the full default. */
     Stock(Aliases aliases, OrderIds ids, InventoryApi inventory, InventoryEvents events, InventoryScript script,
-          OrderPlacedEvents placedEvents, Placements placements, Duration timeout) {
+          OrderPlacedEvents placedEvents, Duration timeout) {
         this.aliases = aliases;
         this.ids = ids;
         this.inventory = inventory;
         this.events = events;
         this.script = script;
         this.placedEvents = placedEvents;
-        this.placements = placements;
         this.timeout = timeout;
     }
 
@@ -153,7 +150,10 @@ public final class Stock {
         });
     }
 
-    /** {@code stock.confirmReserved("order: o1")}: waits until inventory-service publishes {@code StockReserved}. */
+    /**
+     * {@code stock.confirmReserved("order: o1")}: waits until inventory-service answers the order's latest placement
+     * with {@code StockReserved}.
+     */
     @Step("stock.confirmReserved {args}")
     public void confirmReserved(String... args) {
         var orderId = ids.of(Args.parse("stock.confirmReserved", Set.of("order"), args).required("order"));
@@ -161,9 +161,8 @@ public final class Stock {
     }
 
     /**
-     * {@code stock.confirmReservationFailed("order: o1")}: waits until inventory-service publishes
-     * {@code StockReservationFailed}. There's no {@code reason:} argument yet: today the reason is free text, and specs
-     * don't assert on text. T15 adds a reason code to assert on.
+     * {@code stock.confirmReservationFailed("order: o1")}: waits until inventory-service answers the order's latest
+     * placement with {@code StockReservationFailed}.
      */
     @Step("stock.confirmReservationFailed {args}")
     public void confirmReservationFailed(String... args) {
@@ -183,35 +182,24 @@ public final class Stock {
         await("a reply naming OrderPlaced " + eventId + " for " + orderId)
                 .atMost(timeout)
                 .pollInterval(POLL_INTERVAL)
-                .untilAsserted(() -> assertThat(sinceLatestPlacement(orderId))
-                        .as("causationId of inventory.v1 replies for %s since its latest placement", orderId)
-                        .anySatisfy(e -> assertThat(causationId(e)).isEqualTo(eventId)));
-    }
-
-    private static String causationId(InventoryEvents.Event event) {
-        return switch (event) {
-            case InventoryEvents.StockReserved r -> r.causationId();
-            case InventoryEvents.StockReservationFailed f -> f.causationId();
-            case InventoryEvents.Unrecognised u -> null;
-        };
+                .untilAsserted(() -> assertThat(events.forOrder(orderId))
+                        .as("inventory.v1 events for %s", orderId)
+                        .anySatisfy(e -> assertThat(e.causationId()).as("causationId").isEqualTo(eventId)));
     }
 
     private void awaitOutcome(String orderId,
                               Class<? extends InventoryEvents.Event> expected,
                               Class<? extends InventoryEvents.Event> opposite) {
-        await(expected.getSimpleName() + " for " + orderId)
+        var eventId = placedEvents.latestEventId(orderId);
+        await(expected.getSimpleName() + " answering OrderPlaced " + eventId + " for " + orderId)
                 .atMost(timeout)
                 .pollInterval(POLL_INTERVAL)
-                .failFast("inventory-service published " + opposite.getSimpleName() + " for " + orderId
-                                + ", expected " + expected.getSimpleName(),
-                        () -> sinceLatestPlacement(orderId).stream().anyMatch(opposite::isInstance))
-                .untilAsserted(() -> assertThat(sinceLatestPlacement(orderId))
-                        .as("inventory.v1 events for %s since its latest placement", orderId)
-                        .anyMatch(expected::isInstance));
-    }
-
-    private List<InventoryEvents.Event> sinceLatestPlacement(String orderId) {
-        var all = events.forOrder(orderId);
-        return all.subList(Math.min(placements.eventsBefore(orderId), all.size()), all.size());
+                .failFast("inventory-service answered OrderPlaced " + eventId + " for " + orderId + " with "
+                                + opposite.getSimpleName() + ", expected " + expected.getSimpleName(),
+                        () -> events.forOrder(orderId).stream()
+                                .anyMatch(e -> opposite.isInstance(e) && eventId.equals(e.causationId())))
+                .untilAsserted(() -> assertThat(events.forOrder(orderId))
+                        .as("inventory.v1 events for %s (expected one answering OrderPlaced %s)", orderId, eventId)
+                        .anyMatch(e -> expected.isInstance(e) && eventId.equals(e.causationId())));
     }
 }

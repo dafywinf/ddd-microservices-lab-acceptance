@@ -49,9 +49,11 @@ public final class KafkaOrderPlacement implements OrderPlacement, OrderPlacedEve
     }
 
     @Override
-    public void redeliver(String orderId) {
+    public String redeliver(String orderId) {
         send(orderId, Wire.json(latestOf(orderId)));
-        send(orderId, Wire.orderPlaced(orderId, List.of()));
+        var marker = Wire.newOrderPlaced(orderId, List.of());
+        send(orderId, Wire.json(marker));
+        return marker.eventId();
     }
 
     @Override
