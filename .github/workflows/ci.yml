@@ -56,8 +56,9 @@ jobs:
         run: docker compose -f stack/compose.yml up -d
       - name: Subsystem specs (runner image)
         run: |
-          mkdir -p target/stack-allure-results && chmod 777 target/stack-allure-results
-          docker compose -f stack/compose.yml --profile specs run --rm --build specs
+          mkdir -p target/stack-allure-results
+          # As the runner's user, so the Allure results it writes can be read back for upload
+          docker compose -f stack/compose.yml --profile specs run --rm --build --user "$(id -u):$(id -g)" specs
       - name: Service logs
         if: failure()
         run: docker compose -f stack/compose.yml logs --no-color inventory-service order-service
