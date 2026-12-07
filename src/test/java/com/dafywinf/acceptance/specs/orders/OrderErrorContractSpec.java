@@ -2,6 +2,7 @@ package com.dafywinf.acceptance.specs.orders;
 
 import com.dafywinf.acceptance.AcceptanceSpec;
 import com.dafywinf.acceptance.tiers.Component;
+import com.dafywinf.acceptance.tiers.Subsystem;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
 import io.qameta.allure.Story;
@@ -10,6 +11,9 @@ import org.junit.jupiter.api.Test;
 /**
  * order-service refuses bad requests with RFC 9457 problem details and a stable code (design: error contract). Specs
  * assert the status and code, never the detail text. DRAFT (T13) for the owner to approve line by line.
+ * <p>
+ * All but the placed-order spec also run at the subsystem tier. That one scripts the fake inventory
+ * ({@code stock.willReserve}) to get an order placed, and there's no fake where the real inventory-service answers.
  */
 @Epic("Order Management")
 @Feature("Error Contract")
@@ -17,6 +21,7 @@ import org.junit.jupiter.api.Test;
 class OrderErrorContractSpec extends AcceptanceSpec {
 
     @Test
+    @Subsystem
     @Story("Placing an empty order is refused")
     void placingAnEmptyOrderIsRefused() {
         orders.create("order: o1");
@@ -38,6 +43,7 @@ class OrderErrorContractSpec extends AcceptanceSpec {
     }
 
     @Test
+    @Subsystem
     @Story("An unknown order is not found")
     void anUnknownOrderIsNotFound() {
         orders.tryLookUp("order: o9");
@@ -46,6 +52,7 @@ class OrderErrorContractSpec extends AcceptanceSpec {
     }
 
     @Test
+    @Subsystem
     @Story("An invalid line is refused")
     void aLineWithNoQuantityIsRefused() {
         orders.create("order: o1");
