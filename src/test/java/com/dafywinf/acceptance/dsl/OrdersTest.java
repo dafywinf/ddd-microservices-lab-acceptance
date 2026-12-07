@@ -23,10 +23,9 @@ class OrdersTest {
 
     private final Aliases aliases = Aliases.forNewTest();
     private final FakeDrivers drivers = new FakeDrivers();
-    private final Placements placements = new Placements();
     private final FakeOrderService orderService = new FakeOrderService();
     private final Orders orders = new Orders(aliases, new OrderIds(aliases), drivers, orderService, drivers, drivers,
-            orderService, placements, Duration.ofMillis(500));
+            orderService, Duration.ofMillis(500));
 
     @Test
     @Story("Sentences alias every SKU and order ID")
@@ -51,37 +50,32 @@ class OrdersTest {
 
     @Test
     @Story("A redelivered event is consumed before the spec goes on")
-    void redeliverReturnsOnceInventoryServiceHasRepliedAfterTheDuplicate() {
+    void redeliverReturnsOnceInventoryServiceHasAnsweredTheMarker() {
         orders.place("order: o1", "line: SKU-A x1");
-        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
-        drivers.replyToRedelivery = new InventoryEvents.StockReserved(aliases.of("o1"));
+        drivers.answersRedelivery = true;
 
         orders.redeliver("order: o1");
 
         assertThat(drivers.redelivered).containsExactly(aliases.of("o1"));
-        // The marker's reply doesn't count for a later confirm…
-        assertThat(placements.eventsBefore(aliases.of("o1"))).isEqualTo(2);
     }
 
     @Test
     @Story("A redelivered event is consumed before the spec goes on")
-    void redeliverFailsWhenNoReplyFollowsTheDuplicate() {
+    void redeliverIsNotSatisfiedByTheReplyToTheOriginal() {
         orders.place("order: o1", "line: SKU-A x1");
-        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1"), drivers.latestEventId(aliases.of("o1"))));
 
         assertThatThrownBy(() -> orders.redeliver("order: o1"))
                 .isInstanceOf(ConditionTimeoutException.class)
-                .hasMessageContaining("after redelivery");
+                .hasMessageContaining("answering the marker");
     }
 
     @Test
     @Story("A redelivered event is consumed before the spec goes on")
-    void redeliverRefusesBeforeTheOriginalPlacementIsAnswered() {
-        orders.place("order: o1", "line: SKU-A x1");
-
+    void redeliverRefusesAnOrderThisTestNeverPlaced() {
         assertThatThrownBy(() -> orders.redeliver("order: o1"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("before redelivering");
+                .hasMessageContaining("never placed");
         assertThat(drivers.redelivered).isEmpty();
     }
 
@@ -160,7 +154,7 @@ class OrdersTest {
     @Story("confirm… polls for the outcome")
     void confirmStatusFailsAtOnceWhenTheFakeInventoryCouldNotAnswer() {
         var slow = new Orders(aliases, new OrderIds(aliases), drivers, orderService, drivers, drivers, orderService,
-                placements, Duration.ofSeconds(30));
+                Duration.ofSeconds(30));
         slow.create("order: o1");
         var id = orderService.orders.keySet().iterator().next();
         orderService.problems.put(id, List.of("OrderPlaced has SKUs nobody scripted"));
@@ -173,7 +167,7 @@ class OrdersTest {
     @Story("confirm… polls for the outcome")
     void confirmStatusFailsAtOnceWhenThePublishedOrderLostALine() {
         var slow = new Orders(aliases, new OrderIds(aliases), drivers, orderService, drivers, drivers, orderService,
-                placements, Duration.ofSeconds(30));
+                Duration.ofSeconds(30));
         slow.create("order: o1");
         slow.place("order: o1", "line: SKU-A x2", "line: SKU-B x1");
         var id = orderService.orders.keySet().iterator().next();

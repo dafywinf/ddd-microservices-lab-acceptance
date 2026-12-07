@@ -111,8 +111,8 @@ public final class HttpOrderApi implements OrderApi {
         }
     }
 
-    // The wire format: order-service's OrderController records and Order's fields. reasonCode and rejectedSku arrive
-    // with T15; until then they're absent and read as null
+    // The wire format: order-service's OrderController records and Order's fields. reasonCode and rejectedSku (T15,
+    // order-service 1.8.0) are null unless the order was rejected
     private record CreateOrderResponse(String id) {}
 
     private record AddLineRequest(String sku, int quantity) {}

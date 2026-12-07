@@ -72,13 +72,16 @@ class WireTest {
 
     @Test
     @Story("Kafka messages use the services' wire format")
-    void theFakeInventoryRepliesAsInventoryServiceDoesPlusTheT15Fields() {
-        var reserved = JSON.readTree(Wire.stockReserved("o1"));
-        assertThat(reserved.propertyNames()).contains("eventId", "occurredAt", "orderId");
+    void theFakeInventoryRepliesAsInventoryServiceDoes() {
+        var reserved = JSON.readTree(Wire.stockReserved("o1", "e1"));
+        assertThat(reserved.propertyNames()).contains("eventId", "occurredAt", "orderId", "causationId");
         assertThat(reserved.get("orderId").asString()).isEqualTo("o1");
+        assertThat(reserved.get("causationId").asString()).isEqualTo("e1");
 
-        var failed = JSON.readTree(Wire.stockReservationFailed("o2", "INSUFFICIENT_STOCK", "SKU-B"));
-        assertThat(failed.propertyNames()).contains("eventId", "occurredAt", "orderId", "reason", "reasonCode", "sku");
+        var failed = JSON.readTree(Wire.stockReservationFailed("o2", "INSUFFICIENT_STOCK", "SKU-B", "e2"));
+        assertThat(failed.propertyNames())
+                .contains("eventId", "occurredAt", "orderId", "reason", "reasonCode", "sku", "causationId");
+        assertThat(failed.get("causationId").asString()).isEqualTo("e2");
         assertThat(failed.get("reason").asString()).isEqualTo("insufficient stock for sku=SKU-B");
         assertThat(failed.get("reasonCode").asString()).isEqualTo("INSUFFICIENT_STOCK");
         assertThat(failed.get("sku").asString()).isEqualTo("SKU-B");

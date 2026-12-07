@@ -2,7 +2,6 @@ package com.dafywinf.acceptance.specs.inventory;
 
 import com.dafywinf.acceptance.AcceptanceSpec;
 import com.dafywinf.acceptance.tiers.Component;
-import com.dafywinf.acceptance.tiers.Pending;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
 import io.qameta.allure.Story;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 @Epic("Inventory Management")
 @Feature("Kafka Event Pipeline")
 @Component("inventory-service")
-@Pending("#46: inventory-service's replies don't carry causationId")
 class ReplyCorrelationSpec extends AcceptanceSpec {
 
     @Test

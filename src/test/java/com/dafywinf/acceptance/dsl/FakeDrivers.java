@@ -23,8 +23,8 @@ class FakeDrivers implements InventoryApi, OrderPlacement, OrderPlacedEvents, In
     final Map<String, List<Line>> placedLines = new ConcurrentHashMap<>();
     final List<Event> events = new CopyOnWriteArrayList<>();
     final List<String> redelivered = new CopyOnWriteArrayList<>();
-    /** What inventory-service "replies" to a redelivery's marker; null for no reply. */
-    volatile Event replyToRedelivery;
+    /** Whether inventory-service "replies" to a redelivery's marker. */
+    volatile boolean answersRedelivery;
 
     @Override
     public void seed(String sku, int available) {
@@ -59,11 +59,14 @@ class FakeDrivers implements InventoryApi, OrderPlacement, OrderPlacedEvents, In
     }
 
     @Override
-    public void redeliver(String orderId) {
+    public String redeliver(String orderId) {
+        latestEventId(orderId);
         redelivered.add(orderId);
-        if (replyToRedelivery != null) {
-            events.add(replyToRedelivery);
+        var marker = "marker-" + orderId + "-" + redelivered.size();
+        if (answersRedelivery) {
+            events.add(new StockReserved(orderId, marker));
         }
+        return marker;
     }
 
     @Override

@@ -2,7 +2,6 @@ package com.dafywinf.acceptance.specs.orders;
 
 import com.dafywinf.acceptance.AcceptanceSpec;
 import com.dafywinf.acceptance.tiers.Component;
-import com.dafywinf.acceptance.tiers.Pending;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
 import io.qameta.allure.Story;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.Test;
 @Epic("Order Management")
 @Feature("Error Contract")
 @Component("order-service")
-@Pending("T14: order-service doesn't implement the RFC 9457 error contract")
 class OrderErrorContractSpec extends AcceptanceSpec {
 
     @Test

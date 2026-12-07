@@ -41,7 +41,7 @@ public interface OrderApi {
 
     /**
      * An order as {@code GET /orders/{id}} shows it. {@code reasonCode} and {@code rejectedSku} say why a REJECTED
-     * order was rejected (T15); null when the service doesn't return them.
+     * order was rejected (T15); null otherwise.
      */
     record OrderView(String id, String status, List<OrderPlacement.Line> lines, String reasonCode, String rejectedSku) {}
 }

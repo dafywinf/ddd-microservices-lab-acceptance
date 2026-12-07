@@ -33,12 +33,17 @@ class StockTest {
     private final FakeDrivers drivers = new FakeDrivers();
     private final FakeOrderService orderService = new FakeOrderService();
     private final OrderIds ids = new OrderIds(aliases);
-    private final Placements placements = new Placements();
     private final Stock stock = stock(drivers, TIMEOUT);
-    private final Orders orders = new Orders(aliases, ids, drivers, orderService, drivers, drivers, orderService, placements);
+    private final Orders orders = new Orders(aliases, ids, drivers, orderService, drivers, drivers, orderService);
 
     private Stock stock(FakeDrivers inventory, Duration timeout) {
-        return new Stock(aliases, ids, inventory, inventory, orderService, inventory, placements, timeout);
+        return new Stock(aliases, ids, inventory, inventory, orderService, inventory, timeout);
+    }
+
+    /** Places the order and returns the {@code eventId} of that placement, which a reply names as its causationId. */
+    private String placed(String order) {
+        orders.place("order: " + order, "line: SKU-A x1");
+        return drivers.latestEventId(aliases.of(order));
     }
 
     @Test
@@ -82,7 +87,8 @@ class StockTest {
     @Test
     @Story("confirm… polls for the outcome")
     void confirmReservedPassesOnStockReservedForThatOrder() {
-        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+        var placement = placed("o1");
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1"), placement));
 
         stock.confirmReserved("order: o1");
     }
@@ -90,17 +96,31 @@ class StockTest {
     @Test
     @Story("confirm… polls for the outcome")
     void confirmReservedIgnoresOtherOrdersAndTimesOut() {
-        drivers.events.add(new InventoryEvents.StockReserved("o1"));             // unaliased: another test's order
-        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o2")));
+        var placement = placed("o1");
+        drivers.events.add(new InventoryEvents.StockReserved("o1", placement));             // unaliased: another test's order
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o2"), placement));
 
         assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
                 .isInstanceOf(ConditionTimeoutException.class);
     }
 
     @Test
+    @Story("confirm… looks only at replies to the latest placement")
+    void confirmReservedIgnoresAReplyThatDoesNotNameThePlacement() {
+        placed("o1");
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));                // no causationId
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1"), "another-event"));
+
+        assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("another-event");
+    }
+
+    @Test
     @Story("confirm… fails at once on the opposite outcome")
     void confirmReservedFailsAtOnceWhenTheReservationFailed() {
-        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock"));
+        var placement = placed("o1");
+        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock", placement));
         var slow = stock(drivers, Duration.ofSeconds(30));
         var started = System.nanoTime();
 
@@ -113,7 +133,8 @@ class StockTest {
     @Test
     @Story("confirm… polls for the outcome")
     void confirmReservationFailedPassesOnStockReservationFailed() {
-        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "unknown sku"));
+        var placement = placed("o1");
+        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "unknown sku", placement));
 
         stock.confirmReservationFailed("order: o1");
     }
@@ -121,7 +142,8 @@ class StockTest {
     @Test
     @Story("confirm… fails at once on the opposite outcome")
     void confirmReservationFailedFailsAtOnceWhenStockWasReserved() {
-        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+        var placement = placed("o1");
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1"), placement));
 
         assertThatThrownBy(() -> stock.confirmReservationFailed("order: o1"))
                 .isInstanceOf(TerminalFailureException.class)
@@ -131,6 +153,7 @@ class StockTest {
     @Test
     @Story("confirm… polls for the outcome")
     void anUnrecognisedEventDoesNotCountAsAnOutcome() {
+        placed("o1");
         drivers.events.add(new InventoryEvents.Unrecognised(aliases.of("o1"), "StockReserved", "{not json"));
 
         assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
@@ -139,18 +162,37 @@ class StockTest {
     }
 
     @Test
-    @Story("confirm… looks only after the latest placement")
+    @Story("confirm… looks only at replies to the latest placement")
     void aSecondPlacementIsNotConfirmedByTheReplyToTheFirst() {
-        orders.place("order: o1", "line: SKU-A x1");
-        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1")));
+        var first = placed("o1");
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1"), first));
         stock.confirmReserved("order: o1");
 
-        orders.place("order: o1", "line: SKU-A x1");
+        var second = placed("o1");
 
         assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
                 .isInstanceOf(ConditionTimeoutException.class);
-        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock"));
+        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock", second));
         stock.confirmReservationFailed("order: o1");
+    }
+
+    @Test
+    @Story("confirm… looks only at replies to the latest placement")
+    void aLateReplyToAnEarlierPlacementIsIgnored() {
+        var first = placed("o1");
+        var second = placed("o1");
+        drivers.events.add(new InventoryEvents.StockReservationFailed(aliases.of("o1"), "insufficient stock", first));
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1"), second));
+
+        stock.confirmReserved("order: o1");
+    }
+
+    @Test
+    @Story("confirm… polls for the outcome")
+    void aConfirmBeforeAnyPlacementSaysSo() {
+        assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("never placed");
     }
 
     @Test

@@ -157,10 +157,10 @@ public final class KafkaInventoryFake implements InventoryScript, AutoCloseable 
         var rejected = items.stream().filter(i -> script.get(i.sku()) == Outcome.REJECT).findFirst();
         if (rejected.isPresent()) {
             reply(orderId, Wire.STOCK_RESERVATION_FAILED,
-                    Wire.stockReservationFailed(orderId, INSUFFICIENT_STOCK, rejected.get().sku()));
+                    Wire.stockReservationFailed(orderId, INSUFFICIENT_STOCK, rejected.get().sku(), event.eventId()));
             return;
         }
-        reply(orderId, Wire.STOCK_RESERVED, Wire.stockReserved(orderId));
+        reply(orderId, Wire.STOCK_RESERVED, Wire.stockReserved(orderId, event.eventId()));
     }
 
     private void reply(String orderId, String type, String payload) {

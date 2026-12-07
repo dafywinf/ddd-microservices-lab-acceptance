@@ -19,7 +19,8 @@ import java.util.UUID;
  *   <li>key: the order ID (the outbox's aggregate ID);</li>
  *   <li>header {@code type}: the event's simple name, for example {@code OrderPlaced}.</li>
  * </ul>
- * When T15 adds {@code reasonCode} and {@code sku} to {@code StockReservationFailed}, they're read here.
+ * Every reply carries {@code causationId}, the {@code eventId} of the {@code OrderPlaced} it answers (#46), and
+ * {@code StockReservationFailed} also {@code reasonCode} and {@code sku} (T15), as of inventory-service 1.7.0.
  */
 final class Wire {
 
@@ -40,10 +41,10 @@ final class Wire {
         record LineItem(String sku, int quantity) {}
     }
 
-    /** {@code causationId}: not sent yet (dafywinf/ddd-microservices-lab#46); null until it is. */
+    /** {@code causationId}: the {@code eventId} of the {@code OrderPlaced} answered. */
     record StockReserved(String eventId, String occurredAt, String orderId, String causationId) {}
 
-    /** {@code reasonCode} and {@code sku}: T15; {@code causationId}: #46. Each null until the service sends it. */
+    /** {@code reason}: free text, kept for compatibility; {@code reasonCode} and {@code sku}: T15; {@code causationId}: #46. */
     record StockReservationFailed(String eventId, String occurredAt, String orderId, String reason,
                                   String reasonCode, String sku, String causationId) {}
 
@@ -67,19 +68,18 @@ final class Wire {
         return JSON.readValue(payload, OrderPlaced.class);
     }
 
-    /** {@code StockReserved} as the fake inventory sends it. */
-    static String stockReserved(String orderId) {
-        return json(new StockReserved(UUID.randomUUID().toString(), Instant.now().toString(), orderId, null));
+    /** {@code StockReserved} as the fake inventory sends it, answering the {@code OrderPlaced} {@code causationId}. */
+    static String stockReserved(String orderId, String causationId) {
+        return json(new StockReserved(UUID.randomUUID().toString(), Instant.now().toString(), orderId, causationId));
     }
 
     /**
-     * {@code StockReservationFailed} as the fake inventory sends it: today's free-text {@code reason}, as
-     * inventory-service writes it, plus T15's {@code reasonCode} and {@code sku}. order-service ignores fields it
-     * doesn't know, so the fake is ready for T15 without breaking older images.
+     * {@code StockReservationFailed} as the fake inventory sends it: the free-text {@code reason}, as inventory-service
+     * writes it for insufficient stock, plus {@code reasonCode}, {@code sku} and {@code causationId}.
      */
-    static String stockReservationFailed(String orderId, String reasonCode, String sku) {
+    static String stockReservationFailed(String orderId, String reasonCode, String sku, String causationId) {
         return json(new StockReservationFailed(UUID.randomUUID().toString(), Instant.now().toString(), orderId,
-                "insufficient stock for sku=" + sku, reasonCode, sku, null));
+                "insufficient stock for sku=" + sku, reasonCode, sku, causationId));
     }
 
     /** One {@code inventory.v1} record as an event; anything unreadable becomes {@link InventoryEvents.Unrecognised}. */
