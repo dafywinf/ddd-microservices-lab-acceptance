@@ -63,7 +63,8 @@ class OrdersTest {
     @Story("A redelivered event is consumed before the spec goes on")
     void redeliverIsNotSatisfiedByTheReplyToTheOriginal() {
         orders.place("order: o1", "line: SKU-A x1");
-        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1"), drivers.latestEventId(aliases.of("o1"))));
+        drivers.events.add(new InventoryEvents.StockReserved(aliases.of("o1"),
+                drivers.latestEventId(aliases.of("o1")).orElseThrow()));
 
         assertThatThrownBy(() -> orders.redeliver("order: o1"))
                 .isInstanceOf(ConditionTimeoutException.class)

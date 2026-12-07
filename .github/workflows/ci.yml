@@ -46,18 +46,47 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  # The subsystem tier on the local stack (stack/compose.yml): both services' released images, with the specs run by
+  # the runner image exactly as the SIT PostSync Job runs it. Gates every PR and every release, like verify
+  subsystem:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the stack
+        run: docker compose -f stack/compose.yml up -d
+      - name: Subsystem specs (runner image)
+        run: |
+          mkdir -p target/stack-allure-results && chmod 777 target/stack-allure-results
+          docker compose -f stack/compose.yml --profile specs run --rm --build specs
+      - name: Service logs
+        if: failure()
+        run: docker compose -f stack/compose.yml logs --no-color inventory-service order-service
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: subsystem-allure-results
+          path: target/stack-allure-results
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f stack/compose.yml down
+
   # On main only, after the gate passes: semantic-release reads the Conventional Commits since the last tag and works
   # out whether this is a release (see release.config.mjs: test: and feat: are minor, fix: patch). It runs with
   # --dry-run and records the version and notes, and gh creates the vX.Y.Z tag and GitHub Release through the API
-  # (release/record-release.mjs says why). The service repo pins that tag in acceptance.version; Renovate bumps it
+  # (release/record-release.mjs says why). The service repo pins that tag in acceptance.version; Renovate bumps it.
+  # Each release also publishes the runner image, ghcr.io/<owner>/ddd-lab-acceptance:X.Y.Z, which SIT's PostSync Job
+  # runs. The image is built before the release is created, so a broken Dockerfile stops the release, not just the push
   release:
-    needs: verify
+    needs: [verify, subsystem]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # One release at a time, so two quick merges can't both claim the same version
     concurrency: release
     permissions:
       contents: write   # create the tag and the GitHub Release
+      packages: write   # push the runner image
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,14 +100,40 @@ jobs:
         run: npx semantic-release --dry-run
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create the tag and GitHub Release
+      - name: Build the runner image
+        id: image
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/ddd-lab-acceptance
         run: |
           if [ ! -f .release/version ]; then
             echo "No release: no commit since the last tag releases" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          tag="v$(cat .release/version)"
-          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file .release/notes.md
-          echo "Released [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+          version="$(cat .release/version)"
+          docker build \
+            --label org.opencontainers.image.version="$version" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "$IMAGE:$version" .
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ref=$IMAGE:$version" >> "$GITHUB_OUTPUT"
+      - name: Create the tag and GitHub Release
+        if: steps.image.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.image.outputs.version }}
+        run: |
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file .release/notes.md
+          echo "Released [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: docker/login-action@v4
+        if: steps.image.outputs.version != ''
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the runner image
+        if: steps.image.outputs.version != ''
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: |
+          docker push "$REF"
+          echo "Runner image: \`$REF\`" >> "$GITHUB_STEP_SUMMARY"

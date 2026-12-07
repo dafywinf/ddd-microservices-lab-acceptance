@@ -51,16 +51,18 @@ class FakeDrivers implements InventoryApi, OrderPlacement, OrderPlacedEvents, In
     }
 
     @Override
-    public String latestEventId(String orderId) {
+    public Optional<String> latestEventId(String orderId) {
         if (!placedOrders.contains(orderId)) {
-            throw new IllegalStateException("never placed " + orderId);
+            return Optional.empty();
         }
-        return "event-" + orderId + "-" + placedOrders.lastIndexOf(orderId);
+        return Optional.of("event-" + orderId + "-" + placedOrders.lastIndexOf(orderId));
     }
 
     @Override
     public String redeliver(String orderId) {
-        latestEventId(orderId);
+        if (latestEventId(orderId).isEmpty()) {
+            throw new IllegalStateException("never placed " + orderId);
+        }
         redelivered.add(orderId);
         var marker = "marker-" + orderId + "-" + redelivered.size();
         if (answersRedelivery) {

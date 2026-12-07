@@ -5,6 +5,7 @@ import com.dafywinf.acceptance.dsl.Orders;
 import com.dafywinf.acceptance.dsl.Stock;
 import com.dafywinf.acceptance.env.ComponentEnvironment;
 import com.dafywinf.acceptance.env.Drivers;
+import com.dafywinf.acceptance.env.SitEnvironment;
 import com.dafywinf.acceptance.support.Aliases;
 import com.dafywinf.acceptance.tiers.TierCondition;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,9 +15,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * its own DSL objects. Specs talk to the system only through the DSL: {@link #stock} and {@link #orders}.
  * <p>
  * {@link ComponentEnvironment} starts the component tier's containers, once per run, for the first component spec,
- * and connects the DSL to them before each component test. Until something connects it, the DSL throws on use.
+ * and connects the DSL to them before each component test. {@link SitEnvironment} does the same for subsystem tests,
+ * against services that are already running. Until something connects it, the DSL throws on use.
  */
-@ExtendWith({TierCondition.class, ComponentEnvironment.class})
+@ExtendWith({TierCondition.class, ComponentEnvironment.class, SitEnvironment.class})
 public abstract class AcceptanceSpec {
 
     protected final Aliases aliases = Aliases.forNewTest();
