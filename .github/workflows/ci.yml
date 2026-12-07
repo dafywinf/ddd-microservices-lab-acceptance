@@ -10,9 +10,8 @@ permissions:
 
 jobs:
   # Runs the harness tests and every spec the default tier (component) selects, except @Pending ones: those specify
-  # behaviour the services don't have yet and are expected to fail. Until T10's red-check (which requires every
-  # pending spec to fail) they don't run in CI. Docker is available on the runner for Testcontainers. The reviewer
-  # and red-check jobs come in T10
+  # behaviour the services don't have yet and are expected to fail, so they're checked by hand
+  # (mvn verify -Dgroups=pending). Docker is available on the runner for Testcontainers
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -46,3 +45,28 @@ jobs:
           path: target/allure-results
           if-no-files-found: ignore
           retention-days: 30
+
+  # On main only, after the gate passes: semantic-release reads the Conventional Commits since the last tag and, if
+  # any releases (see release.config.mjs: test: and feat: are minor, fix: patch), tags vX.Y.Z and creates a GitHub
+  # Release. The service repo pins that tag in acceptance.version, and Renovate bumps it
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # One release at a time, so two quick merges can't both claim the same version
+    concurrency: release
+    permissions:
+      contents: write   # push the tag, create the GitHub Release
+      issues: write     # open an issue if a release fails
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # all commits and tags: the next version is worked out from history
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

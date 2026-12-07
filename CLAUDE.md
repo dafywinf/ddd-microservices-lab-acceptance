@@ -56,4 +56,6 @@ AssertJ, Allure 3. Versions match what the services resolve through Spring Boot 
 ## Git
 
 Never push to `main`; push a branch and open a PR. Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `ci:`,
-`chore:`). Spec releases are git tags; the service repo pins one in `acceptance.version`.
+`chore:`). Spec releases are git tags, made by CI: every push to `main` that passes the gate runs semantic-release
+(`release.config.mjs`), and `test:` (specs) and `feat:` (harness) commits release a minor version, `fix:` a patch, a
+breaking change a major. Don't tag by hand. The service repo pins a tag in `acceptance.version`.
