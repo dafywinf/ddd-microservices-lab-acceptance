@@ -2,6 +2,9 @@
 // Conventional Commits since the last tag. The service repo pins a tag in acceptance.version and Renovate bumps it.
 // The git tag is the only record of the version: nothing is committed back to main.
 //
+// CI runs this with --dry-run: semantic-release works out the version and notes, release/record-release.mjs writes
+// them to .release/, and the workflow creates the tag and GitHub Release with gh (see that plugin for why).
+//
 // What releases:
 //   - a breaking change (feat!:, or BREAKING CHANGE: in the body): major
 //   - feat: (harness: DSL, drivers, environments) and test: (specs: new, changed or un-pended): minor. A spec change
@@ -26,7 +29,6 @@ export default {
       releaseRules: [{ breaking: true, release: "major" }, { type: "test", release: "minor" }],
     }],
     ["@semantic-release/release-notes-generator", { preset, presetConfig: { types } }],
-    // No comments or labels on every PR in the release
-    ["@semantic-release/github", { successCommentCondition: false, releasedLabels: false }],
+    "./release/record-release.mjs",
   ],
 };

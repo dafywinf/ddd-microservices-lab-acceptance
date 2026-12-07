@@ -46,9 +46,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # On main only, after the gate passes: semantic-release reads the Conventional Commits since the last tag and, if
-  # any releases (see release.config.mjs: test: and feat: are minor, fix: patch), tags vX.Y.Z and creates a GitHub
-  # Release. The service repo pins that tag in acceptance.version, and Renovate bumps it
+  # On main only, after the gate passes: semantic-release reads the Conventional Commits since the last tag and works
+  # out whether this is a release (see release.config.mjs: test: and feat: are minor, fix: patch). It runs with
+  # --dry-run and records the version and notes, and gh creates the vX.Y.Z tag and GitHub Release through the API
+  # (release/record-release.mjs says why). The service repo pins that tag in acceptance.version; Renovate bumps it
   release:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -56,8 +57,7 @@ jobs:
     # One release at a time, so two quick merges can't both claim the same version
     concurrency: release
     permissions:
-      contents: write   # push the tag, create the GitHub Release
-      issues: write     # open an issue if a release fails
+      contents: write   # create the tag and the GitHub Release
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,6 +67,18 @@ jobs:
           node-version: '26'
           cache: npm
       - run: npm ci
-      - run: npx semantic-release
+      - name: Work out the release
+        run: npx semantic-release --dry-run
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f .release/version ]; then
+            echo "No release: no commit since the last tag releases" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          tag="v$(cat .release/version)"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file .release/notes.md
+          echo "Released [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
