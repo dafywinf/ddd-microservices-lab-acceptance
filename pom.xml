@@ -122,6 +122,19 @@
       <version>${logback.version}</version>
     </dependency>
 
+    <!-- The runner image (T17) runs the specs with the console launcher, and the AspectJ agent records Allure steps
+         there as surefire's argLine does here. Test scope: copied into the image, never part of the harness API -->
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-console</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.aspectj</groupId>
+      <artifactId>aspectjweaver</artifactId>
+      <version>${aspectj.version}</version>
+      <scope>test</scope>
+    </dependency>
     <!-- Runs fixture specs in-process to test the tier rules -->
     <dependency>
       <groupId>org.junit.platform</groupId>

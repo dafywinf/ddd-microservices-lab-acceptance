@@ -43,7 +43,7 @@ class StockTest {
     /** Places the order and returns the {@code eventId} of that placement, which a reply names as its causationId. */
     private String placed(String order) {
         orders.place("order: " + order, "line: SKU-A x1");
-        return drivers.latestEventId(aliases.of(order));
+        return drivers.latestEventId(aliases.of(order)).orElseThrow();
     }
 
     @Test
@@ -191,8 +191,20 @@ class StockTest {
     @Story("confirm… polls for the outcome")
     void aConfirmBeforeAnyPlacementSaysSo() {
         assertThatThrownBy(() -> stock.confirmReserved("order: o1"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("never placed");
+                .isInstanceOf(ConditionTimeoutException.class)
+                .hasMessageContaining("the OrderPlaced for " + aliases.of("o1"));
+    }
+
+    @Test
+    @Story("confirm… looks only at replies to the latest placement")
+    void aConfirmWaitsForThePlacementToBePublished() {
+        var id = aliases.of("o1");
+        CompletableFuture.runAsync(() -> {
+                    drivers.placedOrders.add(id);
+                    drivers.events.add(new InventoryEvents.StockReserved(id, drivers.latestEventId(id).orElseThrow()));
+                }, CompletableFuture.delayedExecutor(150, TimeUnit.MILLISECONDS));
+
+        stock.confirmReserved("order: o1");
     }
 
     @Test

@@ -1,0 +1,99 @@
+# The local stack for the subsystem tier: both services' released images with one Mongo (a single-node replica set;
+# each service uses its own database) and one Redpanda with the two topics created up front, as in SIT.
+#
+#   docker compose -f stack/compose.yml up -d                              # start the stack
+#   mvn verify -Dsut.tier=subsystem -Dsut.env=local                        # specs from the host
+#   docker compose -f stack/compose.yml --profile specs run --rm --build specs   # the runner image, in the stack
+#   docker compose -f stack/compose.yml down                               # stop and discard everything
+#
+# Keep the service images in step with src/main/java/.../env/TestImages.java (Renovate bumps both).
+name: ddd-lab-subsystem
+
+services:
+
+  mongo:
+    image: mongo:9.0.8
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    healthcheck:
+      # Initiates the replica set on the first check; healthy once this node is the writable primary
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 2s
+      timeout: 10s
+      retries: 60
+
+  redpanda:
+    image: redpandadata/redpanda:v26.3.1
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"   # Kafka from the host (sut.env=local)
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 2s
+      timeout: 10s
+      retries: 60
+
+  # Topics up front, with auto-creation off, as SIT's redpanda-create-topics job does
+  topics:
+    image: redpandadata/redpanda:v26.3.1
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        rpk cluster config set auto_create_topics_enabled false -X admin.hosts=redpanda:9644 &&
+        for t in orders.v1 inventory.v1; do
+        rpk topic describe $$t -X brokers=redpanda:9092 >/dev/null 2>&1 || rpk topic create $$t -X brokers=redpanda:9092;
+        done
+
+  inventory-service:
+    image: ghcr.io/dafywinf/inventory-service:1.7.0
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/inventory_db?directConnection=true
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    ports:
+      - "8082:8082"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      topics:
+        condition: service_completed_successfully
+
+  order-service:
+    image: ghcr.io/dafywinf/order-service:1.8.0
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/orders?directConnection=true
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    ports:
+      - "8081:8081"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      topics:
+        condition: service_completed_successfully
+
+  # The runner image (T17), run inside the stack the way the PostSync Job runs it in SIT. Only with --profile specs.
+  # Allure results land in target/stack-allure-results
+  specs:
+    profiles: ["specs"]
+    build: ..
+    environment:
+      SUT_ORDER_SERVICE_URL: http://order-service:8081
+      SUT_INVENTORY_SERVICE_URL: http://inventory-service:8082
+      SUT_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    volumes:
+      - ../target/stack-allure-results:/results
+    depends_on:
+      - inventory-service
+      - order-service

@@ -45,7 +45,8 @@ reads as a story.
 ```bash
 mvn verify                                                   # every spec this tier selects, plus harness tests
 mvn verify -Dsut.tier=component -Dsut.service=inventory-service
-mvn verify -Dsut.tier=subsystem
+docker compose -f stack/compose.yml up -d                    # local subsystem stack (both released services)
+mvn verify -Dsut.tier=subsystem -Dsut.env=local              # subsystem specs against it (SIT: SUT_* variables)
 mvn verify -DexcludedGroups=pending                          # the gate service CI uses (T11)
 mvn allure:serve                                             # the report
 ```

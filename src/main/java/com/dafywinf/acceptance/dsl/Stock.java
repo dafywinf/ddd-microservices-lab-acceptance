@@ -8,6 +8,7 @@ import com.dafywinf.acceptance.support.Aliases;
 import io.qameta.allure.Step;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -178,7 +179,7 @@ public final class Stock {
     @Step("stock.confirmReplyNamesPlacement {args}")
     public void confirmReplyNamesPlacement(String... args) {
         var orderId = ids.of(Args.parse("stock.confirmReplyNamesPlacement", Set.of("order"), args).required("order"));
-        var eventId = placedEvents.latestEventId(orderId);
+        var eventId = awaitPlacement(orderId);
         await("a reply naming OrderPlaced " + eventId + " for " + orderId)
                 .atMost(timeout)
                 .pollInterval(POLL_INTERVAL)
@@ -190,7 +191,7 @@ public final class Stock {
     private void awaitOutcome(String orderId,
                               Class<? extends InventoryEvents.Event> expected,
                               Class<? extends InventoryEvents.Event> opposite) {
-        var eventId = placedEvents.latestEventId(orderId);
+        var eventId = awaitPlacement(orderId);
         await(expected.getSimpleName() + " answering OrderPlaced " + eventId + " for " + orderId)
                 .atMost(timeout)
                 .pollInterval(POLL_INTERVAL)
@@ -201,5 +202,18 @@ public final class Stock {
                 .untilAsserted(() -> assertThat(events.forOrder(orderId))
                         .as("inventory.v1 events for %s (expected one answering OrderPlaced %s)", orderId, eventId)
                         .anyMatch(e -> expected.isInstance(e) && eventId.equals(e.causationId())));
+    }
+
+    /**
+     * The {@code eventId} of the order's latest placement, once it's published: at once where the harness publishes,
+     * shortly after {@code orders.place} where order-service does (subsystem tier). Bounded by the same timeout as
+     * the confirm that follows, so a confirm waits at most twice the timeout in all.
+     */
+    private String awaitPlacement(String orderId) {
+        return await("the OrderPlaced for " + orderId)
+                .atMost(timeout)
+                .pollInterval(POLL_INTERVAL)
+                .until(() -> placedEvents.latestEventId(orderId), Optional::isPresent)
+                .orElseThrow();
     }
 }

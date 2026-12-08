@@ -1,9 +1,15 @@
 package com.dafywinf.acceptance.drivers;
 
+import java.util.Optional;
+
 /**
- * Control over the {@code OrderPlaced} events the harness itself published: inventory-service's component tier only,
- * where the harness stands in for order-service. At other tiers order-service publishes, and a spec can't make it
- * repeat itself or tell it which event ID to use.
+ * The {@code OrderPlaced} events behind each order: who published them depends on the tier.
+ * <ul>
+ *   <li>inventory-service's component tier: the harness, standing in for order-service. It can also
+ *       {@link #redeliver} one.</li>
+ *   <li>subsystem tier: order-service, observed on {@code orders.v1}. {@link #redeliver} throws: a spec can't make
+ *       order-service publish an event again.</li>
+ * </ul>
  * <p>
  * Names here are the system's names: the DSL aliases them before calling.
  */
@@ -21,6 +27,9 @@ public interface OrderPlacedEvents {
      */
     String redeliver(String orderId);
 
-    /** The {@code eventId} of the order's latest {@code OrderPlaced} (not a redelivery's marker). Throws if never placed. */
-    String latestEventId(String orderId);
+    /**
+     * The {@code eventId} of the order's latest {@code OrderPlaced} (not a redelivery's marker); empty until it's
+     * published, which at the subsystem tier is after {@code orders.place} returns. Callers poll.
+     */
+    Optional<String> latestEventId(String orderId);
 }

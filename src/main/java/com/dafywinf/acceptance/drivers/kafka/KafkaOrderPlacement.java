@@ -10,6 +10,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -57,8 +58,8 @@ public final class KafkaOrderPlacement implements OrderPlacement, OrderPlacedEve
     }
 
     @Override
-    public String latestEventId(String orderId) {
-        return latestOf(orderId).eventId();
+    public Optional<String> latestEventId(String orderId) {
+        return Optional.ofNullable(latest.get(orderId)).map(Wire.OrderPlaced::eventId);
     }
 
     private Wire.OrderPlaced latestOf(String orderId) {

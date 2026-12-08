@@ -17,7 +17,9 @@ import java.lang.reflect.Proxy;
  *       {@code orderPlacedEvents}, {@code inventoryEvents};</li>
  *   <li>order-service component tier: {@code orderApi}, REST {@code orderPlacement}, {@code inventoryScript} (the
  *       fake inventory), and {@code inventoryEvents} (the fake's replies);</li>
- *   <li>subsystem tier (T17/T18): REST for both services.</li>
+ *   <li>subsystem tier: REST for both services ({@code orderPlacement} through order-service), and observers on both
+ *       topics: {@code orderPlacedEvents} (what order-service published) and {@code inventoryEvents}. The
+ *       {@code inventoryScript} only reports the published lines: the real inventory-service answers.</li>
  * </ul>
  */
 public record Drivers(InventoryApi inventoryApi,

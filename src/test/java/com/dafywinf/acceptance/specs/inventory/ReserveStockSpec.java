@@ -11,8 +11,9 @@ import org.junit.jupiter.api.Test;
 /**
  * Reserving stock for a placed order: every line or none. Authored by the owner (T09).
  * <p>
- * The first two run at both tiers. Unknown SKUs and redelivery need the component tier: at the subsystem tier
- * order-service would refuse an unknown SKU before it reached inventory, and a spec can't make it publish twice.
+ * All but the redelivery spec run at both tiers. order-service accepts any SKU on a line, so an unknown one reaches
+ * inventory-service at the subsystem tier too. Redelivery needs the component tier: a spec can't make order-service
+ * publish an event twice.
  */
 @Epic("Inventory Management")
 @Feature("Stock Reservation Rules")
@@ -48,6 +49,7 @@ class ReserveStockSpec extends AcceptanceSpec {
     }
 
     @Test
+    @Subsystem
     @Story("An unknown SKU fails reservation")
     void anUnknownSkuFailsReservation() {
         stock.seed("sku: SKU-A", "available: 10");
