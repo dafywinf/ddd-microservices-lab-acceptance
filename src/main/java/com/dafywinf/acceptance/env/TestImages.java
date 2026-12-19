@@ -11,8 +11,8 @@ import org.testcontainers.utility.DockerImageName;
  */
 public final class TestImages {
 
-    public static final DockerImageName MONGO             = DockerImageName.parse("mongo:9.0.8");
-    public static final DockerImageName REDPANDA          = DockerImageName.parse("redpandadata/redpanda:v26.3.1");
+    public static final DockerImageName MONGO             = DockerImageName.parse("mongo:9.0.9");
+    public static final DockerImageName REDPANDA          = DockerImageName.parse("redpandadata/redpanda:v26.3.2");
     public static final DockerImageName INVENTORY_SERVICE = DockerImageName.parse("ghcr.io/dafywinf/inventory-service:1.7.1");
     public static final DockerImageName ORDER_SERVICE     = DockerImageName.parse("ghcr.io/dafywinf/order-service:1.8.1");
 
