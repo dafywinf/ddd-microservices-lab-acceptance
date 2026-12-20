@@ -5,7 +5,7 @@
 #   docker build -t ddd-lab-acceptance .
 #   docker run --rm -e SUT_ORDER_SERVICE_URL=... ddd-lab-acceptance        # extra arguments go to the launcher
 
-FROM maven:3.10.2-eclipse-temurin-25 AS build
+FROM maven:3.10.3-eclipse-temurin-25 AS build
 WORKDIR /src
 COPY pom.xml .
 RUN mvn -q -B -ntp dependency:go-offline

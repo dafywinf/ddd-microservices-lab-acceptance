@@ -20,14 +20,14 @@
     <!-- The same versions the services resolve through Spring Boot 4.2 -->
     <junit.version>6.1.3</junit.version>
     <assertj.version>3.27.7</assertj.version>
-    <awaitility.version>4.4.0</awaitility.version>
+    <awaitility.version>4.4.1</awaitility.version>
     <testcontainers.version>2.0.5</testcontainers.version>
-    <logback.version>1.6.8</logback.version>
+    <logback.version>1.6.10</logback.version>
     <allure.version>3.2.0</allure.version>
     <aspectj.version>1.9.27</aspectj.version>
     <kafka.version>4.4.0</kafka.version>
     <slf4j.version>2.0.20</slf4j.version>
-    <jackson.version>3.3.0</jackson.version>
+    <jackson.version>3.3.1</jackson.version>
     <archunit.version>1.5.1</archunit.version>
 
     <!-- Which tier to run: component (Testcontainers, per service) or subsystem (SIT). See TierCondition -->
@@ -163,7 +163,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.6.1</version>
+        <version>3.7.0</version>
         <configuration>
           <!-- One fork, reused: the component environment is a singleton per JVM, so this is what makes it start once
                per run -->
@@ -195,7 +195,7 @@
       <plugin>
         <groupId>io.qameta.allure</groupId>
         <artifactId>allure-maven</artifactId>
-        <version>3.2.0</version>
+        <version>3.2.1</version>
       </plugin>
     </plugins>
   </build>
