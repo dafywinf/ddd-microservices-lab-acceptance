@@ -12,7 +12,7 @@ name: ddd-lab-subsystem
 services:
 
   mongo:
-    image: mongo:9.0.8
+    image: mongo:9.0.9
     command: ["--replSet", "rs0", "--bind_ip_all"]
     healthcheck:
       # Initiates the replica set on the first check; healthy once this node is the writable primary
@@ -27,7 +27,7 @@ services:
       retries: 60
 
   redpanda:
-    image: redpandadata/redpanda:v26.3.1
+    image: redpandadata/redpanda:v26.3.2
     command:
       - redpanda
       - start
@@ -45,7 +45,7 @@ services:
 
   # Topics up front, with auto-creation off, as SIT's redpanda-create-topics job does
   topics:
-    image: redpandadata/redpanda:v26.3.1
+    image: redpandadata/redpanda:v26.3.2
     depends_on:
       redpanda:
         condition: service_healthy
@@ -58,7 +58,7 @@ services:
         done
 
   inventory-service:
-    image: ghcr.io/dafywinf/inventory-service:1.7.0
+    image: ghcr.io/dafywinf/inventory-service:1.7.1
     environment:
       SPRING_MONGODB_URI: mongodb://mongo:27017/inventory_db?directConnection=true
       SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
@@ -71,7 +71,7 @@ services:
         condition: service_completed_successfully
 
   order-service:
-    image: ghcr.io/dafywinf/order-service:1.8.0
+    image: ghcr.io/dafywinf/order-service:1.8.1
     environment:
       SPRING_MONGODB_URI: mongodb://mongo:27017/orders?directConnection=true
       SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
